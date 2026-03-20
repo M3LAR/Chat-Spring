@@ -30,7 +30,7 @@ jwt:
   secret:
     key: ${JWT_SECRET_KEY:your-256-bit-secret-key-here-make-it-long-and-random}
   access:
-    expiration: 1m
+    expiration: 2m
   refresh:
-    expiration: 7d
-    rotation: 4d
+    expiration: 1d
+    rotation: 2h
