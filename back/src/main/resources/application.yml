@@ -34,3 +34,14 @@ jwt:
   refresh:
     expiration: 1d
     rotation: 2h
+
+openai:
+  api:
+    key: ${OPENAI_API_KEY:}
+    url: ${OPENAI_API_URL:https://api.groq.com/openai/v1/chat/completions}
+    audio:
+      key: ${OPENAI_API_AUDIO_KEY:}
+      url: ${OPENAI_API_AUDIO_URL:https://api.groq.com/openai/v1/audio/transcriptions}
+  model: ${OPENAI_MODEL:groq/compound-mini}
+  audio:
+    model: ${OPENAI_AUDIO_MODEL:whisper-large-v3}
