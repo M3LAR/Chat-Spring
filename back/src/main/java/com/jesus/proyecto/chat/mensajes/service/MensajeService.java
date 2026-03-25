@@ -1,13 +1,21 @@
 package com.jesus.proyecto.chat.mensajes.service;
 
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.domain.Sort.Direction;
 import org.springframework.stereotype.Service;
 
-import com.jesus.proyecto.chat.chats.repository.ChatRepository;
+import com.jesus.proyecto.chat._general.exceptions.DatosRequeridosException;
+import com.jesus.proyecto.chat._general.utils.Paginacion;
 import com.jesus.proyecto.chat.mensajes.dto.MensajeRequest;
+import com.jesus.proyecto.chat.mensajes.dto.MensajeResponse;
 import com.jesus.proyecto.chat.mensajes.entity.Mensaje;
 import com.jesus.proyecto.chat.mensajes.mapper.MensajeMapper;
 import com.jesus.proyecto.chat.mensajes.repository.MensajeRepository;
-import com.jesus.proyecto.chat.usuarios.repository.UsuarioRepository;
+import com.jesus.proyecto.chat.mensajes.utils.SentidoMensaje;
 
 import jakarta.transaction.Transactional;
 import lombok.AllArgsConstructor;
@@ -17,32 +25,61 @@ import lombok.AllArgsConstructor;
 @AllArgsConstructor
 public class MensajeService {
 
-    private final MensajeRepository mensajeRepository;
-    private final ChatRepository chatRepository;
-    private final UsuarioRepository usuarioRepository;
     private final MensajeMapper mensajeMapper;
+    private final MensajeRepository mensajeRepository;
 
-
-    public Mensaje guardar(MensajeRequest request) {
-
-        Mensaje mensaje = mensajeMapper.toEntity(request);
-
-        mensaje.setChat(chatRepository.findById(request.getChatId()).orElseThrow());
-
-        mensaje.setUsuario(usuarioRepository.findById(request.getUsuarioId()).orElseThrow());
-
-        System.out.println("\n\n---");
-        System.out.println(request.getMensajeRespuestaId());
-        System.out.println("---\n\n");
-        if (request.getMensajeRespuestaId() != null) {
-            System.out.println("entra");
-            Mensaje respuesta = mensajeRepository.getReferenceById(request.getMensajeRespuestaId());
-            mensaje.setMensajeRespuesta(respuesta);
-        }
-        else {
-            mensaje.setMensajeRespuesta(null);
-        }
-
+    public Mensaje guardar(Mensaje mensaje) {
         return mensajeRepository.save(mensaje);
+    }
+
+    public List<MensajeResponse> obtenerMensajesChat(MensajeRequest req) {
+        if (req.getChatId() == null) throw new DatosRequeridosException();
+
+        System.out.println("---------------");
+
+        int limite = Paginacion.validarLimite(req.getLimite());
+
+        List<Mensaje> mensajes;
+
+        if (req.getMsgId() == null) {
+            mensajes = getInitial(req.getChatId(), limite);
+        } else {
+            if (req.getSentido() == SentidoMensaje.ANT) {
+                mensajes = getOlder(req.getChatId(), req.getMsgId(), limite);
+            } else {
+                mensajes = getNewer(req.getChatId(), req.getMsgId(), limite);
+            }
+        }
+
+        System.out.println(mensajes.toString());
+        System.out.println("---------------");
+
+        return mensajes.stream()
+                .map(mensajeMapper::toResponse)
+                .toList();
+    }
+
+    public List<Mensaje> getInitial(UUID chatId, int size) {
+        Sort orden = Sort.by(Direction.ASC, "id");
+        return mensajeRepository.findByChatIdAndEliminadoFalse(
+            chatId,
+            PageRequest.of(0, size, orden)
+        );
+    }
+
+    public List<Mensaje> getOlder(UUID chatId, UUID cursor, int size) {
+        return mensajeRepository.findByChatIdAndEliminadoFalseAndIdLessThanOrderByIdDesc(
+            chatId,
+            cursor,
+            PageRequest.of(0, size)
+        );
+    }
+
+    public List<Mensaje> getNewer(UUID chatId, UUID cursor, int size) {
+        return mensajeRepository.findByChatIdAndEliminadoFalseAndIdGreaterThanOrderByIdAsc(
+            chatId,
+            cursor,
+            PageRequest.of(0, size)
+        );
     }
 }

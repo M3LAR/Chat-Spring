@@ -23,20 +23,19 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
-import lombok.Getter;
+import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 import lombok.ToString;
 
+@Data
 @Entity
 @Table(name = "mensajes")
-@Getter
-@Setter
 @ToString(exclude = {"usuario", "chat"})
 @NoArgsConstructor
 public class Mensaje {
 
     @Id
+    // @GeneratedValue(strategy = GenerationType.UUID)
     @Column(nullable = false, updatable = false)
     private UUID id;
 
@@ -68,11 +67,11 @@ public class Mensaje {
     @Column(columnDefinition = "TEXT")
     private String mensaje;
 
-    @Column(nullable = false, columnDefinition = "TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
+    @Column(nullable = false, columnDefinition = "DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
     @CreationTimestamp
     private Instant fechaEnvio = Instant.now();
 
-    @Column(nullable = true, columnDefinition = "TIMESTAMP(3)")
+    @Column(nullable = true, columnDefinition = "DATETIME(3)")
     private Instant fechaEdicion;
 
     @Column(nullable = false, columnDefinition = "BOOLEAN DEFAULT FALSE")

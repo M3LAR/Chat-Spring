@@ -17,6 +17,11 @@ spring:
         jdbc:
           time_zone: UTC
 
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
 server:
   port: 8080
 
@@ -30,10 +35,10 @@ jwt:
   secret:
     key: ${JWT_SECRET_KEY:your-256-bit-secret-key-here-make-it-long-and-random}
   access:
-    expiration: 2m
+    expiration: 1m
   refresh:
-    expiration: 1d
-    rotation: 2h
+    expiration: 7d
+    rotation: 4d
 
 file:
   max-size-mb: 50
