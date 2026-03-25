@@ -35,6 +35,9 @@ jwt:
     expiration: 1d
     rotation: 2h
 
+file:
+  max-size-mb: 50
+
 openai:
   api:
     key: ${OPENAI_API_KEY:}
