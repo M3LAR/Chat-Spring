@@ -2,12 +2,38 @@
   <div class="mensaje" :data-id="mensaje.id" :data-respuesta="mensaje.mensajeRespuestaId">
     
     <div class="header">
-      <span class="user">Usuario: {{ mensaje.usuarioId }}</span>
+      <span class="user">{{ usuaioMsg }}</span>
       <span class="fecha">{{ formatDate(mensaje.fechaEnvio) }}</span>
     </div>
 
     <div class="body">
-      <p v-if="mensaje.mensaje">{{ mensaje.mensaje }}</p>
+      <!-- PREVIEW RESPUESTA -->
+      <div v-if="mensajeRespuesta" class="respuesta-preview">
+        <div class="respuesta-user">
+          {{ getUsuarioRespuesta }}
+        </div>
+        <div class="respuesta-texto">
+          {{ mensajeRespuesta.mensaje || '[archivo]' }}
+        </div>
+      </div>
+      <div v-if="mensaje.mensaje" style="position: relative;">
+        <div class="mensaje-texto" v-if="mensaje.mensaje">
+          {{ mensaje.mensaje }}
+        </div>
+
+        <!-- RESUMEN -->
+        <fieldset v-if="mensaje.resumen" class="resumen">
+          <legend>Resumen:</legend>
+          <p>{{ mensaje.resumen }}</p>
+        </fieldset>
+
+        <button @click="resumirMensaje">
+          Resumir
+        </button>
+        <button @click="responderIA">
+          Responder IA
+        </button>
+      </div>
 
       <!-- IMAGEN -->
       <div v-if="mensaje.tipo === 'IMAGEN' && mensaje.urls">
@@ -32,7 +58,7 @@
       <div v-if="mensaje.tipo === 'OTROS' && mensaje.urls">
         <div v-for="(url, i) in mensaje.urls" :key="i" class="file">
           <span>{{ url }}</span>
-          <a :href="url" download>Descargar</a>
+          <button @click="descargar(url)">Descargar</button>
         </div>
       </div>
     </div>
@@ -45,24 +71,111 @@
 </template>
 
 <script setup>
+import { apiFetch } from '@/utils/api.js'
+import { mapaUsuariosChatActual } from '@/utils/chat.js'
+import { computed } from 'vue'
+
 const props = defineProps({
-  mensaje: Object
+  mensaje: Object,
+  mensajeRespuesta: {
+    type: Object,
+    required: false,
+    default: null
+  }
+})
+
+const usuaioMsg = computed(() =>{
+  const usuario = mapaUsuariosChatActual.value.get(props.mensaje.usuarioId)
+  if (usuario?.nombre && usuario?.usuario) {
+    return`${usuario.nombre} (@${usuario.usuario})`
+  }
+  return ""
+})
+const getUsuarioRespuesta = computed(() => {
+  const usuario = mapaUsuariosChatActual.value.get(props.mensajeRespuesta?.usuarioId)
+  if (usuario?.nombre && usuario?.usuario) {
+    return `${usuario.nombre} (@${usuario.usuario})`
+  }
+  return ""
 })
 
 const emit = defineEmits(['responder'])
 
 function responder() {
-  emit('responder', props.mensaje.mensajeRespuestaId)
+  emit('responder', {mensajeId: props.mensaje.id})
+}
+
+async function resumirMensaje() {
+  try {
+    const url = `/msg/ai/resumir?id=${props.mensaje.id}`
+
+    const res = await apiFetch(url)
+
+    if (!res.ok) return
+
+    const resumen = res.data.mensaje
+
+    props.mensaje.resumen = resumen
+  } catch (e) {
+    console.error("Error al resumir mensaje:", e)
+  }
+}
+async function responderIA() {
+  try {
+    const url = `/msg/ai/responder?id=${props.mensaje.id}`
+
+    const res = await apiFetch(url)
+
+    if (!res.ok) return
+
+    const respuesta = res.data.mensaje
+
+    // se lo mandas al padre
+    emit('responder', {
+      respuesta,
+      mensajeId: props.mensaje.id
+    })
+
+  } catch (e) {
+    console.error("Error al responder mensaje:", e)
+  }
 }
 
 function getUrl(url) {
-  console.log(url);
-  console.log(url.split('/').pop());
   return `${import.meta.env.VITE_ARCHIVOS_URL}/${props.mensaje.chatId}/${url}`
 }
 
 function formatDate(date) {
   return new Date(date).toLocaleString()
+}
+
+async function descargar(url) {
+  try {
+    const finalUrl = `${import.meta.env.VITE_ARCHIVOS_URL}/${props.mensaje.chatId}/${url}`
+
+    const response = await fetch(finalUrl, {
+      method: 'GET',
+      credentials: 'include'
+    })
+
+    if (!response.ok) throw new Error('Error en descarga')
+
+    const blob = await response.blob()
+
+    const blobUrl = window.URL.createObjectURL(blob)
+
+    const a = document.createElement('a')
+    a.href = blobUrl
+    a.download = url.split('/').pop()
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+
+    window.URL.revokeObjectURL(blobUrl)
+
+  } catch (e) {
+    console.error('Error descargando:', e)
+  }
 }
 </script>
 
@@ -72,6 +185,11 @@ function formatDate(date) {
   padding: 10px;
   margin-bottom: 10px;
   border-radius: 6px;
+}
+.mensaje-texto {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .header {
@@ -100,5 +218,47 @@ function formatDate(date) {
 button {
   margin-top: 5px;
   font-size: 12px;
+}
+
+.resumen {
+  border: 1px solid #ddd;
+  padding: 8px;
+  margin-top: 8px;
+  border-radius: 6px;
+}
+
+.resumen legend {
+  font-size: .8rem;
+  font-weight: bold;
+  padding: 0 6px;
+}
+.respuesta-preview {
+  border-left: 3px solid #4caf50;
+  padding-left: 6px;
+  margin-bottom: 6px;
+  opacity: 0.85;
+}
+
+.respuesta-user {
+  font-size: 0.7rem;
+  font-weight: bold;
+  color: #aaa;
+}
+
+.respuesta-texto {
+  font-size: 0.72rem;
+  color: rgb(222, 222, 222);
+  font-weight: 300;
+
+  line-height: 1rem;
+  max-height: 2rem;
+  overflow: hidden;
+
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 </style>

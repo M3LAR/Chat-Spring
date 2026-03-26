@@ -8,13 +8,13 @@
         ← App
       </RouterLink>
 
-      <div class="chat-info">
-        <img class="chat-avatar" :src="avatarUrl" />
+      <RouterLink :to="{ name: 'chatDetails' }" class="chat-info">
+        <img class="chat-avatar" :src="imagenChat" @error="e => e.target.src = imgPorDefecto" />
 
         <span class="chat-title">
-          {{ tituloChat }}
+          {{ chatActual?.nombre }}
         </span>
-      </div>
+      </RouterLink>
 
       <MenuIconButon
         src="menu.png"
@@ -26,31 +26,63 @@
 
     <!-- MAIN (mensajes luego lo haces componente) -->
     <main class="chat-main" ref="chatMain">
-      <Mensaje v-for="mensaje in listaMensajesChatActual" :mensaje="mensaje" :key="mensaje.id"  />
+      <Mensaje
+        v-for="mensaje in listaMensajesChatActual"
+        :mensaje="mensaje"
+        :mensajeRespuesta="getMensajeRespuesta(mensaje)"
+        :key="mensaje.id"
+        @responder="onResponder"
+      />
     </main>
 
     <!-- FOOTER (input de mensaje) -->
     <footer class="chat-footer">
 
-      <label class="file-btn">
-        📎
-        <input
-          type="file"
-          multiple
-          @change="onFiles"
-          hidden
+      <!-- archivos -->
+      <div v-if="pendingFiles.length" class="files-preview">
+        <div v-for="(file, i) in pendingFiles" :key="i" class="file-chip" @click="eliminarArchivo(i)">
+          {{ file.name }}
+        </div>
+      </div>
+
+      <!-- 👇 AQUI -->
+      <div v-if="respuestaActiva" class="reply-box">
+        <div class="reply-content">
+          <span class="reply-label">Respondiendo a:</span>
+          <p>{{ getMensajeTexto(respuestaActiva.mensajeId) }}</p>
+        </div>
+
+        <button class="close-reply" @click="respuestaActiva = null">
+          ✕
+        </button>
+      </div>
+
+      <!-- input -->
+      <div>
+        <label class="file-btn">
+          📎
+          <input
+            type="file"
+            multiple
+            @change="onFiles"
+            hidden
+          />
+        </label>
+
+        <textarea
+          v-model="texto"
+          placeholder="Escribe un mensaje..."
+          class="input textarea"
+          rows="1"
+          ref="textareaRef"
+          @input="autoResize"
+          @keydown.enter.exact.prevent="enviar"
         />
-      </label>
 
-      <input
-        v-model="texto"
-        placeholder="Escribe un mensaje..."
-        class="input"
-      />
-
-      <button class="send" @click="enviar">
-        ➤
-      </button>
+        <button class="send" @click="enviar">
+          ➤
+        </button>
+      </div>
 
     </footer>
 
@@ -60,54 +92,116 @@
 <script setup>
 import Mensaje from "@/components/Mensaje.vue"
 import MenuIconButon from "@/components/MenuIconButon.vue"
-import { cargarMensajesChats } from "@/utils/api.js"
-import { listaMensajesChatActual } from "@/utils/chat.js"
+import { apiFetch, cargarMensajesChats, obtenerImgPorDefecto } from "@/utils/api.js"
+import { getChatActual, listaMensajesChatActual } from "@/utils/chat.js"
+import { scrollInfinito } from "@/utils/scroll.js"
 import { socket } from "@/utils/ws.js"
-import { nextTick, onBeforeMount, onBeforeUnmount, ref } from "vue"
+import { computed, nextTick, onBeforeMount, onBeforeUnmount, onMounted, ref } from "vue"
 import { onBeforeRouteUpdate, useRoute } from "vue-router"
 
 const route = useRoute()
+const chatActual = computed(() => getChatActual(route.params.chatId).value)
 
 const chatMain = ref(null)
+const cacheRespuestas = new Map()
+let scrollInstance = null
 
 const texto = ref("")
-const archivos = ref([])
+const textareaRef = ref(null)
+const respuestaActiva = ref(null)
 
-const tituloChat = ref("Chat")
-const avatarUrl = ref("/default.png")
+const imagenChat = computed(() => {
+  const ext = chatActual.value?.extensionImagen || "jpg"
+  if (chatActual.value?.tipo === "CONVERSACION") {
+    return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${chatActual.value.avatarConversacion}`
+  }
+  return `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}/0.${ext}`
+})
+const imgPorDefecto = computed(() =>
+  obtenerImgPorDefecto(chatActual.value?.tipo === "GRUPO")
+)
 
-let pendingFiles = []
+const pendingFiles = ref([])
 
 const abrirMenu = () => {
-  console.log("menu")
+  console.log("menu") // me falta
 }
 
 const onFiles = (e) => {
-  pendingFiles = Array.from(e.target.files)
+  pendingFiles.value = Array.from(e.target.files)
+}
+function onResponder(data) {
+  respuestaActiva.value = data
+  texto.value = respuestaActiva.value.respuesta
+  setTimeout(autoResize, 100)
 }
 
 const enviar = () => {
   if (!socket.value || socket.value.readyState !== 1) return
+  if (!texto.value && !pendingFiles.value.length) return
 
   const payload = {
     chatId: route.params.chatId, // luego lo conectas al chat seleccionado
     mensaje: texto.value,
-    archivos: pendingFiles.map(f => ({
+    mensajeRespuestaId: respuestaActiva.value?.mensajeId || null,
+    archivos: pendingFiles.value.map(f => ({
       nombre: f.name,
       tipo: f.type
     }))
   }
 
   socket.value.send(JSON.stringify(payload))
+
+  pendingFiles.value = []
+  texto.value = ""
+  respuestaActiva.value = null
+}
+
+function getMensajeTexto(id) {
+  const msg = listaMensajesChatActual.value.find(m => m.id === id)
+  return msg?.mensaje || "[archivo]"
+}
+
+async function fetchMensajeRespuesta(id) {
+  try {
+    const res = await apiFetch(`/msg?chatId=${route.params.chatId}&msgId=${id}`)
+
+    if (!res.ok) return
+
+    const msg = res.data
+
+    cacheRespuestas.set(id, msg)
+
+  } catch (e) {
+    console.error("Error obteniendo mensaje respuesta:", e)
+  }
+}
+
+function getMensajeRespuesta(mensaje) {
+  const id = mensaje.mensajeRespuestaId
+  if (!id) return null
+
+  // 1. buscar en lista
+  const local = listaMensajesChatActual.value.find(m => m.id === id)
+  if (local) return local
+
+  // 2. cache
+  if (cacheRespuestas.has(id)) return cacheRespuestas.get(id)
+
+  // 3. fetch (async pero devolvemos null de momento)
+  console.log("iuhfdsauifhpidsa",fetchMensajeRespuesta(id));
+  
+
+  return null
 }
 
 window.addEventListener("ws-message-ready", async () => {
-  for (const file of pendingFiles) {
+  for (const file of pendingFiles.value) {
     const buffer = await file.arrayBuffer()
     socket.value.send(buffer)
   }
 
-  pendingFiles = []
+  pendingFiles.value = []
   texto.value = ""
 })
 
@@ -118,20 +212,43 @@ const scrollAbajo = async () => {
   }
 }
 
+const autoResize = () => {
+  const el = textareaRef.value
+  if (!el) return
+
+  el.style.height = "auto"
+  const maxHeight = 24 * 3 + 20 // ~3 líneas
+
+  el.style.height = Math.min(el.scrollHeight, maxHeight) + "px"
+}
+
+const eliminarArchivo = (index) => {
+  pendingFiles.value.splice(index, 1)
+}
+
 onBeforeMount(async () => {
   await cargarMensajesChats(route.params.chatId)
   await scrollAbajo()
+  console.log(listaMensajesChatActual.value);
+})
+
+onMounted(() => {
+  scrollInstance = scrollInfinito(chatMain.value)
 })
 
 onBeforeRouteUpdate(async (to, from, next) => {
   listaMensajesChatActual.value = []
   await cargarMensajesChats(to.params.chatId)
+  scrollInstance = scrollInfinito(chatMain.value)
   await scrollAbajo()
   next()
 })
 
 onBeforeUnmount(() => {
   listaMensajesChatActual.value = []
+    if (scrollInstance) {
+    scrollInstance.destroy()
+  }
 })
 </script>
 
@@ -172,32 +289,40 @@ onBeforeUnmount(() => {
   padding: 10px;
 }
 
+.file-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #eee;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  font-size: 18px;
+}
+
+.file-btn:hover {
+  background: #dddddd4b;
+}
+
 /* FOOTER */
 .chat-footer {
   display: flex;
-  gap: 10px;
-  padding: 10px;
-  border-top: 1px solid #ddd;
-}
-
-.input {
-  flex: 1;
-  padding: 8px;
-}
-
-.send {
-  padding: 8px 12px;
-}
-
-.chat-footer {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column; /* 👈 clave */
+  gap: 6px;
   padding: 8px;
   border-top: 1px solid #ddd;
   background: hsla(0, 0%, 10%, 0.33);
 }
 
+/* contenedor inferior (input + botones) */
+.chat-footer > div:last-child {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* textarea */
 .input {
   flex: 1;
   padding: 10px 14px;
@@ -210,6 +335,7 @@ onBeforeUnmount(() => {
   border-color: #888;
 }
 
+/* botón enviar */
 .send {
   width: 40px;
   height: 40px;
@@ -225,6 +351,7 @@ onBeforeUnmount(() => {
   background: #43a047;
 }
 
+/* botón archivo */
 .file-btn {
   width: 40px;
   height: 40px;
@@ -239,5 +366,55 @@ onBeforeUnmount(() => {
 
 .file-btn:hover {
   background: #dddddd4b;
+}
+
+/* textarea comportamiento */
+.textarea {
+  resize: none;
+  overflow-y: auto;
+  max-height: 100px;
+}
+
+/* preview archivos arriba */
+.files-preview {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px 2px;
+}
+
+/* chips */
+.file-chip {
+  background: #ddd;
+  padding: 4px 8px;
+  border-radius: 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.file-chip:hover {
+  background: #bbb;
+}
+.reply-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  /* background: #eee; */
+  border-left: 4px solid #4caf50;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.reply-label {
+  font-weight: bold;
+  display: block;
+}
+
+.close-reply {
+  background: none;
+  border: none;
+  cursor: pointer;
 }
 </style>
