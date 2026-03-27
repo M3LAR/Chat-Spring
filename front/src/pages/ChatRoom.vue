@@ -31,6 +31,7 @@
         :mensaje="mensaje"
         :key="mensaje.id"
         @responder="onResponder"
+        @ir-mensaje="irAMensaje"
       />
     </main>
 
@@ -91,16 +92,18 @@
 <script setup>
 import Mensaje from "@/components/Mensaje.vue"
 import MenuIconButon from "@/components/MenuIconButon.vue"
-import { cargarMensajesChats, obtenerImgPorDefecto } from "@/utils/api.js"
+import { apiFetch, cargarMensajesChats, obtenerImgPorDefecto, obtenerMsgEspecifico } from "@/utils/api.js"
 import { getChatActual, listaMensajesChatActual } from "@/utils/chat.js"
+import { scrollInfinito } from "@/utils/scroll.js"
 import { socket } from "@/utils/ws.js"
-import { computed, nextTick, onBeforeMount, onBeforeUnmount, ref } from "vue"
+import { computed, nextTick, onBeforeMount, onBeforeUnmount, onMounted, ref } from "vue"
 import { onBeforeRouteUpdate, useRoute } from "vue-router"
 
 const route = useRoute()
 const chatActual = computed(() => getChatActual(route.params.chatId).value)
 
 const chatMain = ref(null)
+let scrollInstance = null
 
 const texto = ref("")
 const textareaRef = ref(null)
@@ -120,7 +123,7 @@ const imgPorDefecto = computed(() =>
 const pendingFiles = ref([])
 
 const abrirMenu = () => {
-  console.log("menu")
+  console.log("menu") // me falta
 }
 
 const onFiles = (e) => {
@@ -148,7 +151,6 @@ const enviar = () => {
 
   socket.value.send(JSON.stringify(payload))
 
-  pendingFiles.value = []
   texto.value = ""
   respuestaActiva.value = null
 }
@@ -168,11 +170,48 @@ window.addEventListener("ws-message-ready", async () => {
   texto.value = ""
 })
 
-const scrollAbajo = async () => {
+const ponerScrollAbajo = async () => {
   await nextTick()
   if (chatMain.value) {
     chatMain.value.scrollTop = chatMain.value.scrollHeight
   }
+}
+
+const irAMensaje = async (id) => {
+  const found = await highlightAndScroll(id)
+  if (found) return
+
+  try {
+    const msg = await obtenerMsgEspecifico(id, route.params.chatId)
+
+    if (!msg) return
+
+    listaMensajesChatActual.value = [msg]
+
+    await highlightAndScroll(id)
+
+  } catch (e) {
+    console.error("Error navegando a mensaje:", e)
+  }
+}
+const highlightAndScroll = async (id) => {
+  await nextTick()
+
+  const elem = document.querySelector(`[data-id="${id}"]`)
+  if (!elem) return false
+
+  elem.scrollIntoView({
+    behavior: "smooth",
+    block: "center"
+  })
+
+  elem.classList.add("highlight")
+
+  setTimeout(() => {
+    elem.classList.remove("highlight")
+  }, 1500)
+
+  return true
 }
 
 const autoResize = () => {
@@ -189,20 +228,41 @@ const eliminarArchivo = (index) => {
   pendingFiles.value.splice(index, 1)
 }
 
+window.addEventListener("ws-message-ready", async () => {
+  console.log("--- llega ---");
+  
+  for (const file of pendingFiles.value) {
+    const buffer = await file.arrayBuffer()
+    socket.value.send(buffer)
+  }
+
+  pendingFiles.value = []
+  texto.value = ""
+})
+
 onBeforeMount(async () => {
   await cargarMensajesChats(route.params.chatId)
-  await scrollAbajo()
+  await ponerScrollAbajo()
+  console.log(listaMensajesChatActual.value);
+})
+
+onMounted(() => {
+  scrollInstance = scrollInfinito(chatMain.value)
 })
 
 onBeforeRouteUpdate(async (to, from, next) => {
   listaMensajesChatActual.value = []
   await cargarMensajesChats(to.params.chatId)
-  await scrollAbajo()
+  scrollInstance = scrollInfinito(chatMain.value)
+  await ponerScrollAbajo()
   next()
 })
 
 onBeforeUnmount(() => {
   listaMensajesChatActual.value = []
+    if (scrollInstance) {
+    scrollInstance.destroy()
+  }
 })
 </script>
 
@@ -371,4 +431,8 @@ onBeforeUnmount(() => {
   border: none;
   cursor: pointer;
 }
+.highlight {
+  background: rgba(76, 175, 80, 0.2);
+  transition: background 0.3s ease;
+} 
 </style>

@@ -1,7 +1,7 @@
 import { chatConfig } from "@/config.js"
 import { computed, ref } from "vue"
 
-const mapaChats = ref(new Map())
+export const mapaChats = ref(new Map())
 export const listaMensajesChatActual = ref([])
 export const mapaUsuariosChatActual = ref(new Map())
 
@@ -26,29 +26,6 @@ export const buscarIndexPorId = (lista, id) => {
   return lista.findIndex(item => item.id === id)
 }
 
-const esMasNuevo = (actual, nuevo) => {
-  if (!actual) return true
-  if (!nuevo) return false
-
-  const fechaActual = new Date(actual.fechaEnvio)
-  const fechaNuevo = new Date(nuevo.fechaEnvio)
-
-  return fechaNuevo > fechaActual
-}
-
-// export const mergeChats = (nuevosChats) => {
-//   nuevosChats.forEach((nuevo) => {
-//     const actual = mapaChats.value.get(nuevo.id)
-
-//     mapaChats.value.set(nuevo.id, {
-//       ...actual,
-//       ...nuevo,
-//       ultimoMensaje: esMasNuevo(actual?.ultimoMensaje, nuevo?.ultimoMensaje)
-//         ? nuevo.ultimoMensaje
-//         : actual?.ultimoMensaje
-//     })
-//   })
-// }
 export const mergeChats = (nuevosChats) => {
   mapaChats.value = new Map(
     nuevosChats.map(chat => [chat.id, chat])
