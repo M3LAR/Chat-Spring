@@ -1,7 +1,12 @@
 <template>
   <div class="chat-details" v-if="chatActual">
     <div class="header">
-      <img :src="imagenChat" @error="e => e.target.src = imgPorDefecto" class="avatar" @click="seleccionarImagen" />
+      <img
+        :src="imagenChat"
+        @error="e => e.target.src = imgPorDefecto"
+        class="avatar"
+        @click="seleccionarImagen"
+      />
 
       <input
         ref="fileInput"
@@ -11,8 +16,24 @@
         @change="cambiarImagen"
       />
 
-      <div>
-        <h2 class="nombre">{{ chatActual.nombre }}</h2>
+      <div ref="nombreBox">
+        <h2
+          v-if="!editandoNombre"
+          class="nombre"
+          @click="activarEdicionNombre"
+        >
+          {{ chatActual.nombre }}
+        </h2>
+
+        <Inputs
+          v-else
+          v-model="nombreEdit"
+          name="nombre"
+          tipo="text"
+          @keyup.enter="guardarNombre"
+          class="nombre"
+        />
+
         <p class="tipo">{{ chatActual.tipo }}</p>
       </div>
     </div>
@@ -23,7 +44,7 @@
         <p>{{ chatActual.id }}</p>
       </div>
 
-      <div class="item">
+      <div v-if="isGrupo" class="item">
         <span>Creador</span>
         <p>{{ chatActual.idCreador }}</p>
       </div>
@@ -34,32 +55,91 @@
       </div>
     </div>
 
-    <div class="acciones">
-      <button>Ver miembros</button>
+    <div class="usuarios">
+      <div class="miembros-header">
+        <h3>Miembros</h3>
+        <span class="add-btn anim scale6" @click="modoAgregar = !modoAgregar">
+          +
+        </span>
+      </div>
+
+      <!-- LISTA -->
+      <div v-if="!modoAgregar">
+        <div
+          v-for="[id, usuario] in usuarios"
+          :key="id"
+          class="usuario"
+        >
+          <p class="nombre">
+            {{ usuario.nombre }}
+
+            <span v-if="usuario.rol === 'ADMIN'" class="badge admin">
+              Admin
+            </span>
+
+            <span v-if="id === chatActual.idCreador && isGrupo" class="badge creador">
+              Creador
+            </span>
+          </p>
+
+          <span class="nick">@{{ usuario.usuario }}</span>
+        </div>
+      </div>
+
+      <!-- BUSCADOR -->
+      <div v-else class="add-user">
+        <BusquedaUsuarios
+          ref="userSearch"
+          texto="Buscar usuario"
+        /><br>
+
+        <button class="añadir" @click="agregarUsuario">
+          Añadir
+        </button>
+      </div>
+    </div>
+
+    <div v-if="isGrupo" class="acciones">
       <button class="salir">Salir del grupo</button>
     </div>
   </div>
 </template>
 
 <script setup>
-import { apiFetchArchivos, obtenerImgPorDefecto } from "@/utils/api.js"
-import { getChatActual } from "@/utils/chat.js"
-import { computed, ref } from "vue"
+import BusquedaUsuarios from "@/components/BusquedaUsuarios.vue"
+import Inputs from "@/components/Inputs.vue"
+import { apiFetch, apiFetchArchivos, obtenerImgPorDefecto } from "@/utils/api.js"
+import { getChatActual, mapaUsuariosChatActual } from "@/utils/chat.js"
+import { computed, onBeforeUnmount, onMounted, ref } from "vue"
 import { useRoute } from "vue-router"
+
+const modoAgregar = ref(false)
+const userSearch = ref(null)
 
 const route = useRoute()
 const fileInput = ref(null)
 
 const chatActual = computed(() => getChatActual(route.params.chatId).value)
 
+const usuarios = computed(() => {
+  return Array.from(mapaUsuariosChatActual.value.entries())
+})
+
+const isGrupo = computed(() => chatActual.value?.tipo === "GRUPO")
+
 const imagenChat = computed(() => {
   const ext = chatActual.value?.extensionImagen || "jpg"
+  if (chatActual.value?.tipo === "CONVERSACION") {
+    return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${chatActual.value.avatarConversacion}`
+  }
   return `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}/0.${ext}`
 })
+
 const imgPorDefecto = computed(() =>
-  obtenerImgPorDefecto(chatActual.value?.tipo === "GRUPO")
+  obtenerImgPorDefecto(isGrupo.value)
 )
 
+/* IMAGEN */
 const seleccionarImagen = () => {
   fileInput.value.click()
 }
@@ -68,14 +148,12 @@ const cambiarImagen = async (e) => {
   const file = e.target.files[0]
   if (!file) return
 
-  // preview instantaneo
   const reader = new FileReader()
   reader.onload = (ev) => {
     imagenChat.value = ev.target.result
   }
   reader.readAsDataURL(file)
 
-  // subir al backend
   const res = await apiFetchArchivos(`/${route.params.chatId}`, file)
 
   if (!res.ok) {
@@ -83,13 +161,80 @@ const cambiarImagen = async (e) => {
     return
   }
 
-  // forzar recarga de imagen real (evitar cache)
-  imagenChat.value = `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}?t=${Date.now()}`
+  imagenChat.value = `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}`
 }
 
+const agregarUsuario = async () => {
+  const usuario = userSearch.value?.usuarioSeleccionado
+  if (!usuario) {
+    userSearch.value?.setError('Selecciona un usuario')
+    return
+  }
+
+  const res = await apiFetch(
+    `/chat/${chatActual.value.id}?usuarioId=${usuario.id}`,
+    null,
+    "POST"
+  )
+
+  console.log("aaaaaaaaaaa", res);
+  
+
+  if (!res.ok) {
+    userSearch.value?.setError(res.data?.error || 'Error al añadir usuario')
+    return
+  }
+
+  modoAgregar.value = false
+}
+
+/* FECHA */
 const formatoFecha = (fecha) => {
   return new Date(fecha).toLocaleString()
 }
+
+/* EDITAR NOMBRE */
+const editandoNombre = ref(false)
+const nombreEdit = ref("")
+const nombreBox = ref(null)
+
+const activarEdicionNombre = () => {
+  if (!isGrupo.value) return
+  nombreEdit.value = chatActual.value.nombre
+  editandoNombre.value = true
+}
+
+const guardarNombre = async () => {
+  const payload = {
+    id: chatActual.value.id,
+    nombre: nombreEdit.value
+  }
+
+  const res = await apiFetch("/chat", payload, "PUT")
+
+  if (!res.ok) return
+
+  chatActual.value.nombre = nombreEdit.value
+  editandoNombre.value = false
+}
+
+/* CLICK FUERA */
+const cancelarEdicionSiClickFuera = (e) => {
+  if (!editandoNombre.value) return
+
+  const path = e.composedPath?.() || []
+  if (nombreBox.value && !path.includes(nombreBox.value)) {
+    editandoNombre.value = false
+  }
+}
+
+onMounted(() => {
+  document.addEventListener("click", cancelarEdicionSiClickFuera)
+})
+
+onBeforeUnmount(() => {
+  document.removeEventListener("click", cancelarEdicionSiClickFuera)
+})
 </script>
 
 <style scoped>
@@ -106,6 +251,7 @@ const formatoFecha = (fecha) => {
 .header {
   display: flex;
   text-align: center;
+  gap: 20px;
 }
 
 .avatar {
@@ -113,6 +259,7 @@ const formatoFecha = (fecha) => {
   height: 90px;
   border-radius: 50%;
   object-fit: cover;
+  cursor: pointer;
 }
 
 .nombre {
@@ -140,6 +287,39 @@ const formatoFecha = (fecha) => {
   word-break: break-all;
 }
 
+.usuarios {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.usuario {
+  padding: 10px;
+  border-radius: 8px;
+  border: 1px solid #f5f5f5;
+}
+
+.nick {
+  font-size: 12px;
+  color: gray;
+}
+
+.badge {
+  font-size: 10px;
+  padding: 2px 6px;
+  margin-left: 6px;
+  border-radius: 6px;
+  color: white;
+}
+
+.admin {
+  background: #4d79ff;
+}
+
+.creador {
+  background: #ffb84d;
+}
+
 .acciones {
   display: flex;
   flex-direction: column;
@@ -157,5 +337,28 @@ button {
 .salir {
   background: #ff4d4d;
   color: white;
+}
+
+.añadir {
+  background: #4d8aff;
+  color: white;
+}
+.miembros-header{
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.add-btn{
+  cursor: pointer;
+  font-size: 18px;
+  padding: 0 8px;
+  user-select: none;
+}
+
+.add-user{
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 </style>
