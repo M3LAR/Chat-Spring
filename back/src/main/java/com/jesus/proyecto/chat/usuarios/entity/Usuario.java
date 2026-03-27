@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.UUID;
 
 import org.hibernate.annotations.CreationTimestamp;
-import org.hibernate.annotations.UpdateTimestamp;
 
 import com.jesus.proyecto.chat.relacionUsuarioChat.entity.UsuarioChat;
 import com.jesus.proyecto.chat.usuarios.utils.UsuarioValidations;
@@ -19,14 +18,12 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.Pattern;
 import lombok.AccessLevel;
-import lombok.Getter;
+import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
+@Data
 @Entity
 @Table(name = "usuarios")
-@Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PUBLIC)
 public class Usuario {
 
@@ -45,16 +42,16 @@ public class Usuario {
     @Column(nullable = false, length = 60)
     private String password;
 
-    @Column(nullable = false, columnDefinition = "TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
+    @Column(nullable = false, columnDefinition = "DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
     @CreationTimestamp
-    private Instant fechaCreacion;
+    private Instant fechaCreacion = Instant.now();
 
-    @Column(nullable = false, columnDefinition = "TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
-    @UpdateTimestamp
+    @Column(nullable = false, columnDefinition = "DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
+    @CreationTimestamp
     private Instant fechaUltimaConexion;
 
-    @Column(length = 5, nullable = true)
-    private String extensionAvatar;
+    // @Column(length = 20)
+    // private String avatar; // diria que mejor usar la propia id del usuario
 
     @OneToMany(mappedBy = "usuario")
     private List<UsuarioChat> chats;
