@@ -141,10 +141,14 @@ const imgPorDefecto = computed(() =>
 
 /* IMAGEN */
 const seleccionarImagen = () => {
-  fileInput.value.click()
+  if (isGrupo.value) {
+    fileInput.value.click()
+  }
 }
 
 const cambiarImagen = async (e) => {
+  if (!isGrupo.value) return
+
   const file = e.target.files[0]
   if (!file) return
 
@@ -176,9 +180,6 @@ const agregarUsuario = async () => {
     null,
     "POST"
   )
-
-  console.log("aaaaaaaaaaa", res);
-  
 
   if (!res.ok) {
     userSearch.value?.setError(res.data?.error || 'Error al añadir usuario')
