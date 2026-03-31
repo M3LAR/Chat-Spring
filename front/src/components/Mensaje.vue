@@ -7,6 +7,15 @@
     </div>
 
     <div class="body">
+      <!-- PREVIEW RESPUESTA -->
+      <div v-if="mensajeRespuesta" class="respuesta-preview" @click="irAlMensaje">
+        <div class="respuesta-user">
+          {{ getUsuarioRespuesta }}
+        </div>
+        <div class="respuesta-texto">
+          {{ mensajeRespuesta.mensaje || '[archivo]' }}
+        </div>
+      </div>
       <div v-if="mensaje.mensaje" style="position: relative;">
         <div class="mensaje-texto" v-if="mensaje.mensaje">
           {{ mensaje.mensaje }}
@@ -62,13 +71,18 @@
 </template>
 
 <script setup>
-import { apiFetch } from '@/utils/api.js'
-import { mapaUsuariosChatActual } from '@/utils/chat.js'
-import { computed } from 'vue'
+import { apiFetch, obtenerMsgEspecifico } from '@/utils/api.js'
+import { listaMensajesChatActual, mapaUsuariosChatActual } from '@/utils/chat.js'
+import { computed, ref, watch } from 'vue'
 
 const props = defineProps({
-  mensaje: Object
+  mensaje: Object,
 })
+const emit = defineEmits(['responder', 'ir-mensaje'])
+
+
+const mensajeRespuesta = ref(null)
+
 
 const usuaioMsg = computed(() =>{
   const usuario = mapaUsuariosChatActual.value.get(props.mensaje.usuarioId)
@@ -77,11 +91,26 @@ const usuaioMsg = computed(() =>{
   }
   return ""
 })
+const getUsuarioRespuesta = computed(() => {
+  const msg = mensajeRespuesta.value
+  if (!msg) return ""
 
-const emit = defineEmits(['responder'])
+  const usuario = mapaUsuariosChatActual.value.get(msg.usuarioId)
+
+  if (usuario?.nombre && usuario?.usuario) {
+    return `${usuario.nombre} (@${usuario.usuario})`
+  }
+
+  return ""
+})
 
 function responder() {
   emit('responder', {mensajeId: props.mensaje.id})
+}
+function irAlMensaje() {
+  if (!mensajeRespuesta.value) return
+
+  emit('ir-mensaje', mensajeRespuesta.value.id)
 }
 
 async function resumirMensaje() {
@@ -121,8 +150,6 @@ async function responderIA() {
 }
 
 function getUrl(url) {
-  console.log(url);
-  console.log(url.split('/').pop());
   return `${import.meta.env.VITE_ARCHIVOS_URL}/${props.mensaje.chatId}/${url}`
 }
 
@@ -158,6 +185,26 @@ async function descargar(url) {
     console.error('Error descargando:', e)
   }
 }
+
+async function cargarMensajeRespuesta(id) {
+  if (!id) return null
+
+  // 1. buscar en lista local
+  const local = listaMensajesChatActual.value.find(m => m.id === id)
+  if (local) {
+    mensajeRespuesta.value = local
+    return
+  }
+
+  // 2. fallback API
+  mensajeRespuesta.value = await obtenerMsgEspecifico(id, props.mensaje.chatId)
+}
+
+watch(
+  () => props.mensaje.mensajeRespuestaId,
+  (id) => cargarMensajeRespuesta(id),
+  { immediate: true }
+)
 </script>
 
 <style scoped>
@@ -212,5 +259,34 @@ button {
   font-size: .8rem;
   font-weight: bold;
   padding: 0 6px;
+}
+.respuesta-preview {
+  border-left: 3px solid #4caf50;
+  padding-left: 6px;
+  margin-bottom: 6px;
+  opacity: 0.85;
+}
+
+.respuesta-user {
+  font-size: 0.7rem;
+  font-weight: bold;
+  color: #aaa;
+}
+
+.respuesta-texto {
+  font-size: 0.72rem;
+  color: rgb(222, 222, 222);
+  font-weight: 300;
+
+  line-height: 1rem;
+  max-height: 2rem;
+  overflow: hidden;
+
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 </style>
