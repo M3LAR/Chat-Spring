@@ -52,10 +52,10 @@ public class Chat {
     private TipoChat tipo;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name = "id_creador", nullable = false)
-    private Usuario creador;
+    @JoinColumn(name = "id_owner", nullable = false)
+    private Usuario owner;
 
-    @Column(nullable = false, updatable = false, columnDefinition = "DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
+    @Column(nullable = false, updatable = false, columnDefinition = "TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
     @CreationTimestamp
     private Instant fechaCreacion;
 
@@ -81,5 +81,20 @@ public class Chat {
         }
 
         return this.nombre;
+    }
+
+    public String getAvatarConversacion(UUID idUsuario) {
+        if (this.tipo != TipoChat.CONVERSACION) {
+            return null;
+        }
+
+        for (UsuarioChat uc : this.miembros) {
+            Usuario u = uc.getUsuario();
+            if (!u.getId().equals(idUsuario)) {
+                return u.getId().toString();
+            }
+        }
+
+        return null;
     }
 }
