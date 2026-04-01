@@ -20,14 +20,12 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.MapsId;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
-import lombok.Getter;
+import lombok.Data;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
 
+@Data
 @Entity
 @Table(name = "usuario_chat")
-@Getter
-@Setter
 @NoArgsConstructor(access = AccessLevel.PUBLIC)
 public class UsuarioChat {
 

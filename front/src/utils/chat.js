@@ -1,4 +1,20 @@
-export const obtenerFechaChat = (chat) => {
+import { chatConfig } from "@/config.js"
+import { computed, ref } from "vue"
+
+export const mapaChats = ref(new Map())
+export const listaMensajesChatActual = ref([])
+export const mapaUsuariosChatActual = ref(new Map())
+
+export const getChatActual = (chatId) => {
+  return computed(() => mapaChats.value.get(chatId))
+}
+
+export const listaChats = computed(() => {
+  return Array.from(mapaChats.value.values())
+    .sort((a, b) => obtenerFechaChats(b) - obtenerFechaChats(a))
+})
+
+export const obtenerFechaChats = (chat) => {
   return new Date(
     chat.ultimoMensaje?.fechaEnvio ||
     chat.fechaCreacion ||
@@ -10,21 +26,38 @@ export const buscarIndexPorId = (lista, id) => {
   return lista.findIndex(item => item.id === id)
 }
 
-export const mergeChats = (listaActual, nuevosChats) => {
-  nuevosChats.forEach((nuevoChat) => {
-    const index = buscarIndexPorId(listaActual, nuevoChat.id)
+export const mergeChats = (nuevosChats) => {
+  mapaChats.value = new Map(
+    nuevosChats.map(chat => [chat.id, chat])
+  )
+}
 
-    if (index === -1) {
-      listaActual.push(nuevoChat)
-      return
-    }
+export const añadirMensajesPrincipio = (nuevosMensajes) => {
+  if (!Array.isArray(nuevosMensajes)) return
 
-    const actual = listaActual[index]
+  const actuales = listaMensajesChatActual.value
 
-    if (obtenerFechaChat(nuevoChat) > obtenerFechaChat(actual)) {
-      listaActual[index] = nuevoChat
-    }
-  })
+  let merged = [...nuevosMensajes, ...actuales]
+  listaMensajesChatActual.value = merged
+}
+export const añadirMensajesFinal = (nuevosMensajes) => {
+  if (!Array.isArray(nuevosMensajes)) return
 
-  listaActual.sort((a, b) => obtenerFechaChat(b) - obtenerFechaChat(a))
+  const actuales = listaMensajesChatActual.value.map(m => ({ ...m }))
+
+    let merged = [...actuales, ...nuevosMensajes]
+  listaMensajesChatActual.value = merged
+}
+
+export const actualizarChatUltimoMensaje = (mensaje) => {
+  const chat = mapaChats.value.get(mensaje.chatId)
+
+  if (!chat) return
+
+  const chatActualizado = {
+    ...chat,
+    ultimoMensaje: mensaje
+  }
+
+  mapaChats.value.set(mensaje.chatId, chatActualizado)
 }

@@ -2,38 +2,53 @@ spring:
   application:
     name: chat
 
+  # En local se usa MariaDB; en despliegue DB_URL apunta a PostgreSQL.
   datasource:
-    url: jdbc:mariadb://localhost:3306/chat
-    username: usuario
-    password: password
-    driver-class-name: org.mariadb.jdbc.Driver
+    url: ${DB_URL:jdbc:mariadb://localhost:3306/chat}
+    username: ${DB_USER_NAME:usuario}
+    password: ${DB_PASSWORD:password}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
 
   jpa:
     hibernate:
-      ddl-auto: update
-    show-sql: true
+      ddl-auto: ${SPRING_JPA_HIBERNATE_DDL_AUTO:update}
+    show-sql: ${SPRING_JPA_SHOW_SQL:false}
+    open-in-view: false
     properties:
       hibernate:
         jdbc:
           time_zone: UTC
 
+  servlet:
+    multipart:
+      max-file-size: 50MB
+      max-request-size: 50MB
+
 server:
-  port: 8080
+  address: 0.0.0.0
+  port: ${SERVER_PORT:8080}
 
 logging:
   level:
-    com.jesus.proyecto: ERROR
-    org.hibernate.SQL: DEBUG
-    org.hibernate.type.descriptor.sql: TRACE
+    com.jesus.proyecto: ${LOGGING_LEVEL_APP:WARN}
+    org.hibernate.SQL: "OFF"
+    org.hibernate.type.descriptor.sql: "OFF"
+    org.springframework.web: ${LOG_LEVEL_WEB:WARN}
+    org.springframework.web.filter.CommonsRequestLoggingFilter: ${LOG_LEVEL_FILTER:ERROR}
 
 jwt:
   secret:
     key: ${JWT_SECRET_KEY:your-256-bit-secret-key-here-make-it-long-and-random}
   access:
-    expiration: 2m
+    expiration: ${JWT_ACCESS_EXPIRATION:5m}
   refresh:
-    expiration: 1d
-    rotation: 2h
+    expiration: ${JWT_REFRESH_EXPIRATION:7d}
+    rotation: ${JWT_REFRESH_ROTATION:4d}
+
+file:
+  max-size-mb: ${FILE_MAX_SIZE_MB:50}
 
 openai:
   api:

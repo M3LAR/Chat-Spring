@@ -1,6 +1,7 @@
-import { ref } from "vue"
-import { mergeChats } from '@/utils/chat.js'
+import { chatConfig } from "@/config.js"
 import router from "@/router/index.js"
+import { listaMensajesChatActual, mergeChats } from '@/utils/chat.js'
+
 
 // funcion base sin logica de retry
 async function rawFetch(url, body = null, method = "GET") {
@@ -34,23 +35,52 @@ async function rawFetch(url, body = null, method = "GET") {
 export async function apiFetch(url, body = null, method = "GET") {
   const res = await rawFetch(url, body, method)
 
+  // console.log("fech 1", res);
+
   if (res.data?.error === "Necesitas autenticarte") {
     const refresh = await rawFetch("/auth/refresh", null, "POST")
 
-    console.log("refresh: ",refresh);
+    console.log("fetch 2 refresh: ",refresh);
 
-    if (!refresh.ok) {
+    const res2 = await rawFetch(url, body, method)
+    console.log("fech 3", res2);
+    if (!res2.ok) {
       router.push({ name:"login" })
     }
     else {
-      return rawFetch(url, body, method)
+      return res2
     }
   }
 
   return res
 }
 
-export const listaChats = ref([])
+export async function apiFetchArchivos(url, file, method = "POST") {
+  try {
+    const formData = new FormData()
+    formData.append("file", file)
+
+    const res = await fetch(import.meta.env.VITE_ARCHIVOS_URL + url, {
+      method: method,
+      body: formData,
+      credentials: "include",
+    })
+
+    const data = await res.text() // tu backend devuelve string
+
+    return {
+      ok: res.ok,
+      status: res.status,
+      data
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      status: 500,
+      data: "Error del servidor"
+    }
+  }
+}
 
 export const cargarChats = async () => {
   const res = await apiFetch('/chat')
@@ -60,8 +90,23 @@ export const cargarChats = async () => {
     return
   }
 
-  console.log(listaChats.value);
-  
+  mergeChats(res.data)
+}
 
-  mergeChats(listaChats.value, res.data)
+export const cargarMensajesChats = async (chatId) => {
+  const res = await apiFetch(`/msg?chatId=${chatId}&limite=${chatConfig.MAX_MENSAJES.value}`)
+
+  if (!res.ok) {
+    console.error('Error cargando mensajes', res.data)
+    router.push({name: "app"})
+    return
+  }
+
+  listaMensajesChatActual.value = res.data;
+}
+
+export const obtenerImgPorDefecto = (esGrupo) => {
+  return esGrupo
+    ? "/icons/chat/grupos.svg"
+    : "/icons/chat/conversaciones.svg"
 }
