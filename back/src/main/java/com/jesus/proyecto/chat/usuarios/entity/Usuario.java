@@ -47,11 +47,10 @@ public class Usuario {
     private Instant fechaCreacion = Instant.now();
 
     @Column(nullable = false, columnDefinition = "DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP")
-    @CreationTimestamp
     private Instant fechaUltimaConexion;
 
-    // @Column(length = 20)
-    // private String avatar; // diria que mejor usar la propia id del usuario
+    @Column(length = 5, nullable = true)
+    private String extensionAvatar;
 
     @OneToMany(mappedBy = "usuario")
     private List<UsuarioChat> chats;
