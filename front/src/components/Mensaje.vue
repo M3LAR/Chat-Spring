@@ -52,6 +52,20 @@
         <audio v-for="(url, i) in mensaje.urls" :key="i" controls>
           <source :src="getUrl(url)" />
         </audio>
+
+        <button
+          v-for="(url, i) in mensaje.urls"
+          :key="'t-' + i"
+          @click="transcribirAudio(i)"
+        >
+          Transcribir
+        </button>
+
+        <!-- TRANSCRIPCIÓN -->
+        <fieldset v-if="mensaje.transcripcion" class="resumen">
+          <legend>Transcripción:</legend>
+          <p>{{ mensaje.transcripcion }}</p>
+        </fieldset>
       </div>
 
       <!-- OTROS -->
@@ -186,6 +200,23 @@ async function descargar(url) {
   }
 }
 
+async function transcribirAudio(indice) {
+  try {
+    const url = `/msg/ai/transcribir/${props.mensaje.id}/${indice}`
+
+    const res = await apiFetch(url)
+
+    if (!res.ok) return
+
+    const texto = res.data.mensaje
+
+    props.mensaje.transcripcion = texto
+
+  } catch (e) {
+    console.error("Error al transcribir audio:", e)
+  }
+}
+
 async function cargarMensajeRespuesta(id) {
   if (!id) return null
 
@@ -288,5 +319,20 @@ button {
 
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+button {
+  border-radius: 5px;
+  border: 1px solid #ddd;
+  margin-right: 5px;
+  background-color: rgba(0, 0, 0, 0.151);
+  padding: 2px 10px;
+  color: #ddd;
+  font-weight: 650;
+  font-size: .8rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+button:hover {
+  transform: scale(1.05);
 }
 </style>
