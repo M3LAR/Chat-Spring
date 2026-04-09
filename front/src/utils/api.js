@@ -15,7 +15,11 @@ async function rawFetch(url, body = null, method = "GET") {
       credentials: 'include',
     })
 
-    const data = await res.json()
+    let data = null
+
+    const text = await res.text()
+
+    data = text ? JSON.parse(text) : null
 
     return {
       ok: res.ok,
@@ -23,6 +27,8 @@ async function rawFetch(url, body = null, method = "GET") {
       data
     }
   } catch (error) {
+    console.log(error);
+    
     return {
       ok: false,
       status: 500,
@@ -109,4 +115,15 @@ export const obtenerImgPorDefecto = (esGrupo) => {
   return esGrupo
     ? "/icons/chat/grupos.svg"
     : "/icons/chat/conversaciones.svg"
+}
+
+export const obtenerMsgEspecifico = async (id, chatId) => {
+  try {
+    const res = await apiFetch(`/msg?chatId=${chatId}&msgId=${id}`)
+    if (res.ok) {
+      return res.data[0]
+    }
+  } catch (e) {
+    console.error("Error cargando mensaje respuesta:", e)
+  }
 }
