@@ -35,8 +35,6 @@ public class MensajeService {
     public List<MensajeResponse> obtenerMensajesChat(MensajeRequest req) {
         if (req.getChatId() == null) throw new DatosRequeridosException();
 
-        System.out.println("---------------");
-
         int limite = Paginacion.validarLimite(req.getLimite());
 
         List<Mensaje> mensajes;
@@ -44,15 +42,16 @@ public class MensajeService {
         if (req.getMsgId() == null) {
             mensajes = getInitial(req.getChatId(), limite);
         } else {
-            if (req.getSentido() == SentidoMensaje.ANT) {
-                mensajes = getOlder(req.getChatId(), req.getMsgId(), limite);
+            if (req.getSentido() == null) {
+                mensajes = List.of(obtenerMensaje(req.getMsgId()));
             } else {
-                mensajes = getNewer(req.getChatId(), req.getMsgId(), limite);
+                if (req.getSentido() == SentidoMensaje.ANT) {
+                    mensajes = getOlder(req.getChatId(), req.getMsgId(), limite);
+                } else {
+                    mensajes = getNewer(req.getChatId(), req.getMsgId(), limite);
+                }
             }
         }
-
-        System.out.println(mensajes.toString());
-        System.out.println("---------------");
 
         return mensajes.stream()
                 .map(mensajeMapper::toResponse)

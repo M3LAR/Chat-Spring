@@ -16,11 +16,13 @@
         </span>
       </RouterLink>
 
-      <MenuIconButon
+      <div></div>
+      <!-- <MenuIconButon
         src="menu.png"
         :onClick="abrirMenu"
         tooltip="Menu"
-      />
+        style="opacity: 0;"
+      /> -->
 
     </nav>
 
@@ -52,7 +54,7 @@
           <p>{{ getMensajeTexto(respuestaActiva.mensajeId) }}</p>
         </div>
 
-        <button class="close-reply" @click="respuestaActiva = null">
+        <button class="close-reply" @click="respuestaActiva = null" style="color: white;">
           ✕
         </button>
       </div>
@@ -151,7 +153,6 @@ const enviar = () => {
 
   socket.value.send(JSON.stringify(payload))
 
-  pendingFiles.value = []
   texto.value = ""
   respuestaActiva.value = null
 }
@@ -228,6 +229,18 @@ const autoResize = () => {
 const eliminarArchivo = (index) => {
   pendingFiles.value.splice(index, 1)
 }
+
+window.addEventListener("ws-message-ready", async () => {
+  console.log("--- llega ---");
+  
+  for (const file of pendingFiles.value) {
+    const buffer = await file.arrayBuffer()
+    socket.value.send(buffer)
+  }
+
+  pendingFiles.value = []
+  texto.value = ""
+})
 
 onBeforeMount(async () => {
   await cargarMensajesChats(route.params.chatId)
