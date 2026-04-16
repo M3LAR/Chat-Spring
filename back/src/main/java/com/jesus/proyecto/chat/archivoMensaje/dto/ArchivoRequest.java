@@ -1,8 +1,10 @@
 package com.jesus.proyecto.chat.archivoMensaje.dto;
 
 import lombok.Getter;
+import lombok.Setter;
 
 @Getter
+@Setter
 public class ArchivoRequest {
 
     private String nombre;
