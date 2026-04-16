@@ -1,8 +1,12 @@
 package com.jesus.proyecto.chat.auth.service;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -31,6 +35,12 @@ import lombok.AllArgsConstructor;
 @Service
 @AllArgsConstructor
 public class AuthService {
+
+    @Value("${cookie.secure:false}")
+    private boolean cookieSecure;
+
+    @Value("${cookie.same-site:Lax}")
+    private String cookieSameSite;
 
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
@@ -94,8 +104,8 @@ public class AuthService {
 
         guardarRefreshToken(refreshToken, usuario);
 
-        response.addCookie(generarAccessCookie(accessToken));
-        response.addCookie(generarRefreshCookie(refreshToken));
+        añadirAccessCookie(response, accessToken);
+        añadirRefreshCookie(response, refreshToken);
     }
 
     @Transactional
@@ -110,7 +120,7 @@ public class AuthService {
 
         String token = jwtService.generarAccessToken(userDetails, Map.of("userId", usuario.getId()) );
 
-        response.addCookie(generarAccessCookie(token));
+        añadirAccessCookie(response, token);
 
         rotarRefreshSiEsNecesario(refreshToken, usuario, userDetails, response);
 
@@ -171,7 +181,7 @@ public class AuthService {
 
         guardarRefreshToken(newRefreshToken, usuario);
 
-        response.addCookie(generarRefreshCookie(newRefreshToken));
+        añadirRefreshCookie(response, newRefreshToken);
     }
 
     private void guardarRefreshToken(String token, Usuario usuario) {
@@ -192,33 +202,34 @@ public class AuthService {
         return resp;
     }
 
-    private Cookie generarAccessCookie(String token) {
-        return generarCookie("accessToken", token, jwtConfig.getAccessExpiration());
+    private void añadirAccessCookie(HttpServletResponse response, String token) {
+        añadirCookie(response, "accessToken", token, jwtConfig.getAccessExpiration(), "/");
     }
 
-    private Cookie generarRefreshCookie(String token) {
-        Cookie cookie = generarCookie("refreshToken", token, jwtConfig.getRefreshExpiration());
-        cookie.setPath("/api/auth/refresh");
-        return cookie;
+    private void añadirRefreshCookie(HttpServletResponse response, String token) {
+        añadirCookie(response, "refreshToken", token, jwtConfig.getRefreshExpiration(), "/api/auth/refresh");
     }
 
-    private Cookie generarCookie(String nombre, String token, long edad) {
-        Cookie cookie = new Cookie(nombre, token);
-        cookie.setHttpOnly(false);
-        // cookie.setSecure(true); // TODO - Eliminado para probar en desarrollo
-        cookie.setSecure(false); 
-        cookie.setPath("/");
-        cookie.setMaxAge((int) (edad / 1000));
-        return cookie;
+    private void añadirCookie(
+            HttpServletResponse response,
+            String nombre,
+            String token,
+            long edad,
+            String path
+    ) {
+        ResponseCookie cookie = ResponseCookie.from(nombre, token)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite(cookieSameSite)
+                .path(path)
+                .maxAge(Duration.ofMillis(Math.max(0, edad)))
+                .build();
+
+        response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
     public void limpiarCookies(HttpServletResponse response) {
-        Cookie access = generarAccessCookie("");
-        access.setMaxAge(0);
-        response.addCookie(access);
-
-        Cookie refresh = generarRefreshCookie("");
-        refresh.setMaxAge(0);
-        response.addCookie(refresh);
+        añadirCookie(response, "accessToken", "", 0, "/");
+        añadirCookie(response, "refreshToken", "", 0, "/api/auth/refresh");
     }
 }

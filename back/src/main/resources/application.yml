@@ -38,6 +38,12 @@ logging:
     org.springframework.web: ${LOG_LEVEL_WEB:WARN}
     org.springframework.web.filter.CommonsRequestLoggingFilter: ${LOG_LEVEL_FILTER:ERROR}
 
+cookie:
+  # En local (http) debe quedarse en false/Lax.
+  # En producción con front y back en dominios distintos: true/None.
+  secure: ${COOKIE_SECURE:false}
+  same-site: ${COOKIE_SAME_SITE:Lax}
+
 jwt:
   secret:
     key: ${JWT_SECRET_KEY:your-256-bit-secret-key-here-make-it-long-and-random}
