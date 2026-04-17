@@ -3,6 +3,7 @@ package com.jesus.proyecto.chat._general.websocket.service;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -11,9 +12,11 @@ import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
 
 import com.jesus.proyecto.chat._general.websocket.utils.WebSocketUtils;
+import com.jesus.proyecto.chat.archivoMensaje.dto.ArchivoRequest;
 import com.jesus.proyecto.chat.archivoMensaje.entity.ArchivoMensaje;
 import com.jesus.proyecto.chat.archivoMensaje.entity.I_ArchivoMensajeId;
 import com.jesus.proyecto.chat.archivoMensaje.repository.ArchivoMensajeRepository;
+import com.jesus.proyecto.chat.archivoMensaje.utils.ArchivoUtils;
 import com.jesus.proyecto.chat.mensajes.dto.CrearMensajeRequest;
 import com.jesus.proyecto.chat.mensajes.dto.MensajeResponse;
 import com.jesus.proyecto.chat.mensajes.dto.SessionMessageState;
@@ -21,6 +24,7 @@ import com.jesus.proyecto.chat.mensajes.entity.Mensaje;
 import com.jesus.proyecto.chat.mensajes.mapper.MensajeMapper;
 import com.jesus.proyecto.chat.mensajes.service.MensajeService;
 import com.jesus.proyecto.chat.mensajes.utils.TipoMensaje;
+import com.jesus.proyecto.chat.relacionUsuarioChat.service.UsuarioChatService;
 import com.jesus.proyecto.chat.usuarios.service.UsuarioService;
 
 import lombok.AllArgsConstructor;
@@ -34,14 +38,12 @@ public class WebSocketMessageService {
     private final MensajeService mensajeService;
     private final MensajeMapper mensajeMapper;
     private final UsuarioService usuarioService;
+    private final UsuarioChatService usuarioChatService;
     private final ArchivoMensajeRepository archivoMensajeRepository;
 
     private final WebSocketRoomService roomService;
     private final WebSocketUtils webSocketUtils;
 
-    // -------------------------
-    // TEXT MESSAGE
-    // -------------------------
     public void handleText(WebSocketSession session, String payload) {
         try {
             if (payload == null || payload.isEmpty()) {
@@ -54,10 +56,24 @@ public class WebSocketMessageService {
             UUID userId = (UUID) session.getAttributes().get("userId");
 
             if (userId == null) {
-                mandarError(session, session.getAttributes());
-                mandarError(session, "Autenticacion requerida");
+                mandarError(session, "Autenticación requerida");
                 return;
             }
+
+            if (req.getChatId() == null || !usuarioChatService.usuarioEstaEnGrupo(req.getChatId(), userId)) {
+                mandarError(session, "No perteneces a este chat");
+                return;
+            }
+
+            if ((req.getMensaje() == null || req.getMensaje().isBlank()) &&
+                    (req.getArchivos() == null || req.getArchivos().isEmpty())) {
+                mandarError(session, "El mensaje está vacío");
+                return;
+            }
+
+            // El usuario acaba de crear o abrir el chat: nos aseguramos de que
+            // esta sesión reciba también los mensajes de esa sala.
+            roomService.unirseAlChat(session, req.getChatId());
 
             UUID messageId = UUID.randomUUID();
 
@@ -83,17 +99,16 @@ public class WebSocketMessageService {
             Map<String, Object> response = new HashMap<>();
             response.put("type", "MESSAGE_READY");
             response.put("messageId", messageId.toString());
+            response.put("clientId", req.getClientId());
 
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(response)));
 
         } catch (Exception e) {
+            session.getAttributes().remove("messageState");
             mandarError(session, "Error procesando mensaje: " + e.getMessage());
         }
     }
 
-    // -------------------------
-    // FINALIZAR MENSAJE
-    // -------------------------
     public void finalizarMensaje(WebSocketSession session, SessionMessageState state) {
         UUID userId = (UUID) session.getAttributes().get("userId");
 
@@ -117,9 +132,15 @@ public class WebSocketMessageService {
 
         Mensaje guardado = mensajeService.guardar(mensaje);
 
+        List<ArchivoMensaje> archivosGuardados = new ArrayList<>();
+
         if (state.getRutasArchivos() != null) {
-            for (Map.Entry<Integer, String> entry :
-                    state.getRutasArchivos().entrySet()) {
+            List<ArchivoRequest> metadatos = req.getArchivos();
+
+            for (Map.Entry<Integer, String> entry : state.getRutasArchivos().entrySet()) {
+                ArchivoRequest meta = metadatos != null && entry.getKey() < metadatos.size()
+                        ? metadatos.get(entry.getKey())
+                        : null;
 
                 ArchivoMensaje archivo = new ArchivoMensaje();
 
@@ -131,17 +152,27 @@ public class WebSocketMessageService {
                 archivo.setUrl(entry.getValue());
                 archivo.setMensaje(guardado);
 
-                archivoMensajeRepository.save(archivo);
+                if (meta != null) {
+                    archivo.setNombre(ArchivoUtils.nombreSeguro(meta.getNombre(), entry.getValue()));
+                    archivo.setTipo(ArchivoUtils.tipoMimeSeguro(meta.getTipo(), meta.getNombre()));
+                } else {
+                    archivo.setNombre(entry.getValue());
+                    archivo.setTipo("application/octet-stream");
+                }
+
+                ArchivoMensaje archivoGuardado = archivoMensajeRepository.save(archivo);
+                archivosGuardados.add(archivoGuardado);
             }
         }
+
+        // Para que MapStruct pueda rellenar tanto urls como archivos sin
+        // depender de volver a consultar la base de datos.
+        guardado.setArchivos(archivosGuardados);
 
         session.getAttributes().remove("messageState");
 
         MensajeResponse msgRespuesta = mensajeMapper.toResponse(guardado);
-
-        if (state.getRutasArchivos() != null) {
-            msgRespuesta.setUrls(new ArrayList<>(state.getRutasArchivos().values()));
-        }
+        msgRespuesta.setClientId(req.getClientId());
 
         Map<String, Object> response = new HashMap<>();
         response.put("type", "NEW_MESSAGE");
@@ -153,13 +184,10 @@ public class WebSocketMessageService {
         );
     }
 
-    // -------------------------
-    // ERROR
-    // -------------------------
-    private void mandarError(WebSocketSession session, Object msg) {
+    private void mandarError(WebSocketSession session, String msg) {
         try {
             Map<String, Object> error = new HashMap<>();
-            error.put("error", msg.toString());
+            error.put("error", msg);
 
             session.sendMessage(new TextMessage(objectMapper.writeValueAsString(error)));
         } catch (Exception e) {
