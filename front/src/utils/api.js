@@ -1,7 +1,16 @@
 import { chatConfig } from "@/config.js"
 import router from "@/router/index.js"
-import { listaMensajesChatActual, mergeChats } from '@/utils/chat.js'
+import { listaMensajesChatActual, mergeChats } from "@/utils/chat.js"
+import { refrescarSesion } from "@/utils/session.js"
 
+
+function esRutaDeAuth(url) {
+  return url.startsWith("/auth/")
+}
+
+function esRespuestaSinSesion(res) {
+  return res.status === 401
+}
 
 // funcion base sin logica de retry
 async function rawFetch(url, body = null, method = "GET") {
@@ -9,10 +18,10 @@ async function rawFetch(url, body = null, method = "GET") {
     const res = await fetch(import.meta.env.VITE_API_URL + url, {
       method: method,
       headers: {
-        'Content-Type': 'application/json',
+        "Content-Type": "application/json",
       },
       body: body ? JSON.stringify(body) : null,
-      credentials: 'include',
+      credentials: "include",
     })
 
     let data = null
@@ -27,8 +36,8 @@ async function rawFetch(url, body = null, method = "GET") {
       data
     }
   } catch (error) {
-    console.log(error);
-    
+    console.log(error)
+
     return {
       ok: false,
       status: 500,
@@ -37,24 +46,29 @@ async function rawFetch(url, body = null, method = "GET") {
   }
 }
 
+async function renovarSesionYRedirigir() {
+  const refresh = await refrescarSesion()
+
+  if (esRespuestaSinSesion(refresh)) {
+    router.push({ name: "login" })
+  }
+
+  return refresh
+}
+
 // funcion principal con retry + refresh
 export async function apiFetch(url, body = null, method = "GET") {
-  const res = await rawFetch(url, body, method)
+  let res = await rawFetch(url, body, method)
 
-  // console.log("fech 1", res);
+  if (esRespuestaSinSesion(res) && !esRutaDeAuth(url)) {
+    const refresh = await renovarSesionYRedirigir()
 
-  if (res.data?.error === "Necesitas autenticarte") {
-    const refresh = await rawFetch("/auth/refresh", null, "POST")
+    if (!refresh.ok) return res
 
-    console.log("fetch 2 refresh: ",refresh);
+    res = await rawFetch(url, body, method)
 
-    const res2 = await rawFetch(url, body, method)
-    console.log("fech 3", res2);
-    if (!res2.ok) {
-      router.push({ name:"login" })
-    }
-    else {
-      return res2
+    if (esRespuestaSinSesion(res)) {
+      router.push({ name: "login" })
     }
   }
 
@@ -62,17 +76,29 @@ export async function apiFetch(url, body = null, method = "GET") {
 }
 
 export async function apiFetchArchivos(url, file, method = "POST") {
-  try {
+  const enviar = () => {
     const formData = new FormData()
     formData.append("file", file)
 
-    const res = await fetch(import.meta.env.VITE_ARCHIVOS_URL + url, {
+    return fetch(import.meta.env.VITE_ARCHIVOS_URL + url, {
       method: method,
       body: formData,
       credentials: "include",
     })
+  }
 
-    const data = await res.text() // tu backend devuelve string
+  try {
+    let res = await enviar()
+
+    if (esRespuestaSinSesion({ status: res.status })) {
+      const refresh = await renovarSesionYRedirigir()
+      if (!refresh.ok) {
+        return { ok: false, status: res.status, data: "Sesión caducada" }
+      }
+      res = await enviar()
+    }
+
+    const data = await res.text() // el backend devuelve string
 
     return {
       ok: res.ok,
@@ -88,11 +114,33 @@ export async function apiFetchArchivos(url, file, method = "POST") {
   }
 }
 
-export const cargarChats = async () => {
-  const res = await apiFetch('/chat')
+export async function fetchArchivoBlob(url) {
+  const finalUrl = /^(https?:|blob:|data:)/.test(url)
+    ? url
+    : import.meta.env.VITE_ARCHIVOS_URL + url
+
+  const pedir = () => fetch(finalUrl, { credentials: "include" })
+
+  let res = await pedir()
+
+  if (res.status === 401) {
+    const refresh = await refrescarSesion()
+    if (!refresh.ok) throw new Error("Sesión caducada")
+    res = await pedir()
+  }
 
   if (!res.ok) {
-    console.error('Error cargando chats', res.data)
+    throw new Error(`No se pudo cargar el archivo (${res.status})`)
+  }
+
+  return res.blob()
+}
+
+export const cargarChats = async () => {
+  const res = await apiFetch("/chat")
+
+  if (!res.ok) {
+    console.error("Error cargando chats", res.data)
     return
   }
 
@@ -103,12 +151,12 @@ export const cargarMensajesChats = async (chatId) => {
   const res = await apiFetch(`/msg?chatId=${chatId}&limite=${chatConfig.MAX_MENSAJES.value}`)
 
   if (!res.ok) {
-    console.error('Error cargando mensajes', res.data)
-    router.push({name: "app"})
+    console.error("Error cargando mensajes", res.data)
+    router.push({ name: "app" })
     return
   }
 
-  listaMensajesChatActual.value = res.data;
+  listaMensajesChatActual.value = res.data
 }
 
 export const obtenerImgPorDefecto = (esGrupo) => {
