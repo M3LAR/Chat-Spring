@@ -100,7 +100,7 @@ public class ArchivoMensajeController {
         Path filePath;
 
         if (esGrupo) {
-            String extension = ArchivoUtils.extensionSegura(chat.getExtensionImagen());
+            String extension = ArchivoUtils.extensionGuardada(chat.getExtensionImagen());
 
             if (extension.isEmpty()) {
                 return ResponseEntity.notFound().build();
@@ -120,7 +120,7 @@ public class ArchivoMensajeController {
                 return ResponseEntity.notFound().build();
             }
 
-            String extension = ArchivoUtils.extensionSegura(otroUsuario.getExtensionAvatar());
+            String extension = ArchivoUtils.extensionGuardada(otroUsuario.getExtensionAvatar());
             filePath = PathValidations.resolverArchivoUsuario(otroUsuario.getId() + "." + extension);
         }
 
@@ -270,7 +270,7 @@ public class ArchivoMensajeController {
             return ResponseEntity.notFound().build();
         }
 
-        String extension = ArchivoUtils.extensionSegura(usuario.getExtensionAvatar());
+        String extension = ArchivoUtils.extensionGuardada(usuario.getExtensionAvatar());
 
         if (extension.isEmpty()) {
             return ResponseEntity.notFound().build();

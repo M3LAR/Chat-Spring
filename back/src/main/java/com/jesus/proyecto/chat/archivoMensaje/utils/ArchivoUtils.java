@@ -68,6 +68,23 @@ public abstract class ArchivoUtils {
         return extension;
     }
 
+    /**
+     * Sanitiza una extensión que ya está guardada sin punto (por ejemplo "jpg").
+     */
+    public static String extensionGuardada(String extension) {
+        if (extension == null || extension.isBlank()) return "";
+
+        String limpia = extension.trim()
+                .toLowerCase(Locale.ROOT)
+                .replaceAll("[^a-z0-9]", "");
+
+        if (limpia.length() > 8) {
+            limpia = limpia.substring(0, 8);
+        }
+
+        return limpia;
+    }
+
     public static String nombreSeguro(String nombre, String nombrePorDefecto) {
         if (nombre == null || nombre.isBlank()) return nombrePorDefecto;
 
