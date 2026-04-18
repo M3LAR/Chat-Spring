@@ -1,9 +1,10 @@
 <template>
   <div class="chat-details" v-if="chatActual">
     <div class="header">
-      <img
-        :src="imagenChat"
-        @error="e => e.target.src = imgPorDefecto"
+      <ImagenProtegida
+        :src="imagenFinal"
+        :fallback="imgPorDefecto"
+        :alt="chatActual?.nombre || 'Chat'"
         class="avatar"
         @click="seleccionarImagen"
       />
@@ -109,6 +110,7 @@
 
 <script setup>
 import BusquedaUsuarios from "@/components/BusquedaUsuarios.vue"
+import ImagenProtegida from "@/components/ImagenProtegida.vue"
 import Inputs from "@/components/Inputs.vue"
 import router from "@/router"
 import { apiFetch, apiFetchArchivos, cargarChats, obtenerImgPorDefecto } from "@/utils/api.js"
@@ -138,6 +140,10 @@ const imagenChat = computed(() => {
   return `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}/0.${ext}`
 })
 
+const imagenPreview = ref(null)
+
+const imagenFinal = computed(() => imagenPreview.value || imagenChat.value)
+
 const imgPorDefecto = computed(() =>
   obtenerImgPorDefecto(isGrupo.value)
 )
@@ -157,7 +163,7 @@ const cambiarImagen = async (e) => {
 
   const reader = new FileReader()
   reader.onload = (ev) => {
-    imagenChat.value = ev.target.result
+    imagenPreview.value = ev.target.result
   }
   reader.readAsDataURL(file)
 
@@ -165,10 +171,12 @@ const cambiarImagen = async (e) => {
 
   if (!res.ok) {
     console.error("Error subiendo imagen", res.data)
+    imagenPreview.value = null
     return
   }
 
-  imagenChat.value = `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}`
+  imagenPreview.value = null
+  await cargarChats()
 }
 
 const agregarUsuario = async () => {

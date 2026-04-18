@@ -1,9 +1,10 @@
 <template>
   <div class="user-details" v-if="usuario">
     <div class="header">
-      <img
+      <ImagenProtegida
         :src="imagenFinal"
-        @error="e => e.target.src = imgPorDefecto"
+        :fallback="imgPorDefecto"
+        :alt="usuario?.nombre || 'Usuario'"
         class="avatar"
         @click="seleccionarImagen"
       />
@@ -58,6 +59,7 @@
 
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from "vue"
+import ImagenProtegida from "@/components/ImagenProtegida.vue"
 import { apiFetch, apiFetchArchivos, obtenerImgPorDefecto } from "@/utils/api.js"
 
 const usuario = ref(null)

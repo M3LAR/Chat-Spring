@@ -119,7 +119,10 @@ export async function fetchArchivoBlob(url) {
     ? url
     : import.meta.env.VITE_ARCHIVOS_URL + url
 
-  const pedir = () => fetch(finalUrl, { credentials: "include" })
+  const pedir = () => fetch(finalUrl, {
+    credentials: "include",
+    cache: "no-store",
+  })
 
   let res = await pedir()
 
