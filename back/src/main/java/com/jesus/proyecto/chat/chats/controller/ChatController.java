@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.jesus.proyecto.chat._general.exceptions.MyAuthException;
+import com.jesus.proyecto.chat._general.websocket.service.WebSocketRoomService;
 import com.jesus.proyecto.chat.chats.dto.ChatListResponse;
 import com.jesus.proyecto.chat.chats.dto.ChatRequest;
 import com.jesus.proyecto.chat.chats.dto.ChatResponse;
@@ -40,6 +41,7 @@ public class ChatController {
     private final UsuarioService usuarioService;
     private final ChatService chatService;
     private final ChatQueryService chatQueryService;
+    private final WebSocketRoomService roomService;
 
     private static final Logger logger = LoggerFactory.getLogger(ChatController.class);
 
@@ -69,7 +71,17 @@ public class ChatController {
             usuario,
             chatRequest.getTipo().toString().toLowerCase()
         );
-        return chatService.crear(chatRequest, usuario);
+
+        ChatResponse response = chatService.crear(chatRequest, usuario);
+
+        Usuario usuarioCreador = usuarioService.buscarPorUsuario(usuario);
+        roomService.unirseUsuarioAlChat(usuarioCreador.getId(), response.getId());
+
+        if (chatRequest.getIdParticipante() != null) {
+            roomService.unirseUsuarioAlChat(chatRequest.getIdParticipante(), response.getId());
+        }
+
+        return response;
     }
 
 
@@ -98,6 +110,7 @@ public class ChatController {
         }
 
         usuarioChatService.añadirMiembroGrupo(chatId, usuarioId);
+        roomService.unirseUsuarioAlChat(usuarioId, chatId);
     }
 
     @DeleteMapping("/{id}")
@@ -105,6 +118,7 @@ public class ChatController {
         Usuario usuario = usuarioService.buscarPorUsuario(auth.getName());
 
         usuarioChatService.quitarMiembroGrupo(id, usuario.getId());
+        roomService.salirUsuarioDelChat(usuario.getId(), id);
 
         return ResponseEntity.ok().build();
     }
