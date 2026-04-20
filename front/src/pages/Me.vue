@@ -77,9 +77,11 @@ const cargarUsuario = async () => {
 onMounted(cargarUsuario)
 
 /* IMAGEN */
+const imagenVersion = ref(0)
+
 const imagenUsuario = computed(() => {
   if (!usuario.value) return ""
-  return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${usuario.value.id}`
+  return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${usuario.value.id}?v=${imagenVersion.value}`
 })
 
 const imagenPreview = ref(null)
@@ -111,6 +113,7 @@ const cambiarImagen = async (e) => {
   if (!res.ok) return
 
   imagenPreview.value = null
+  imagenVersion.value += 1
   await cargarUsuario()
 }
 

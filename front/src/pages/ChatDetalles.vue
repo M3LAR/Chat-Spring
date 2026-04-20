@@ -132,12 +132,16 @@ const usuarios = computed(() => {
 
 const isGrupo = computed(() => chatActual.value?.tipo === "GRUPO")
 
+const imagenVersion = ref(0)
+
 const imagenChat = computed(() => {
   const ext = chatActual.value?.extensionImagen || "jpg"
+  const version = imagenVersion.value
+
   if (chatActual.value?.tipo === "CONVERSACION") {
-    return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${chatActual.value.avatarConversacion}`
+    return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${chatActual.value.avatarConversacion}?v=${version}`
   }
-  return `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}/0.${ext}`
+  return `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}/0.${ext}?v=${version}`
 })
 
 const imagenPreview = ref(null)
@@ -176,6 +180,7 @@ const cambiarImagen = async (e) => {
   }
 
   imagenPreview.value = null
+  imagenVersion.value += 1
   await cargarChats()
 }
 

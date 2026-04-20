@@ -318,18 +318,23 @@ const onMessageReady = async (evento) => {
 
   if (!item || data.clientId !== item.payload.clientId) return
 
-  for (const archivo of item.archivos) {
-    if (!socket.value || socket.value.readyState !== WebSocket.OPEN) {
-      fallarSubida("Se perdió la conexión durante la subida")
-      return
-    }
+  try {
+    for (const archivo of item.archivos) {
+      if (!socket.value || socket.value.readyState !== WebSocket.OPEN) {
+        fallarSubida("Se perdió la conexión durante la subida")
+        return
+      }
 
-    const buffer = await archivo.arrayBuffer()
+      const buffer = await archivo.arrayBuffer()
 
-    if (!enviarSocket(buffer)) {
-      fallarSubida("Se perdió la conexión durante la subida")
-      return
+      if (!enviarSocket(buffer)) {
+        fallarSubida("Se perdió la conexión durante la subida")
+        return
+      }
     }
+  } catch (e) {
+    console.error("Error leyendo archivo:", e)
+    fallarSubida("No se pudo leer uno de los archivos")
   }
 }
 
@@ -366,7 +371,14 @@ const onSocketClose = () => {
 }
 
 const onSocketError = (evento) => {
-  errorEnvio.value = evento.detail?.error || "Error de conexión"
+  const mensaje = evento.detail?.error || "Error de conexión"
+
+  if (subidaActual.value) {
+    fallarSubida(mensaje)
+    return
+  }
+
+  errorEnvio.value = mensaje
 }
 
 function onResponder(data) {
@@ -453,6 +465,11 @@ onMounted(() => {
 
 onBeforeRouteUpdate(async (to, from, next) => {
   listaMensajesChatActual.value = []
+
+  if (scrollInstance) {
+    scrollInstance.destroy()
+  }
+
   await cargarMensajesChats(to.params.chatId)
   scrollInstance = scrollInfinito(chatMain.value)
   await ponerScrollAbajo()
