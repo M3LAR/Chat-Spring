@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.jesus.proyecto.chat.chats.dto.ChatListResponse;
 import com.jesus.proyecto.chat.chats.entity.Chat;
@@ -18,6 +19,7 @@ import com.jesus.proyecto.chat.relacionUsuarioChat.repository.UsuarioChatReposit
 import lombok.AllArgsConstructor;
 
 @Service
+@Transactional(readOnly = true)
 @AllArgsConstructor
 public class ChatQueryService {
 

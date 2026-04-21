@@ -108,7 +108,7 @@ public class ArchivoMensajeController {
 
             filePath = PathValidations.resolverArchivoChat(chatId, "0." + extension);
         } else {
-            String idOtroUsuario = chat.getAvatarConversacion(usuario.getId());
+            String idOtroUsuario = chatService.obtenerAvatarConversacion(chatId, usuario.getId());
 
             if (idOtroUsuario == null) {
                 return ResponseEntity.notFound().build();
