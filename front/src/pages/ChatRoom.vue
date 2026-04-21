@@ -454,13 +454,13 @@ onBeforeMount(async () => {
 onMounted(() => {
   scrollInstance = scrollInfinito(chatMain.value)
 
-  conectarSocket()
-
   window.addEventListener("ws-open", onSocketOpen)
   window.addEventListener("ws-message-ready", onMessageReady)
   window.addEventListener("ws-new-message", onNuevoMensaje)
   window.addEventListener("ws-close", onSocketClose)
   window.addEventListener("ws-error", onSocketError)
+
+  conectarSocket()
 })
 
 onBeforeRouteUpdate(async (to, from, next) => {
