@@ -18,6 +18,10 @@ export const ArchivoUtils = {
     if (mime.startsWith("video/")) return "VIDEO"
     if (mime.startsWith("audio/")) return "AUDIO"
 
+    if (mime && mime !== "application/octet-stream" && mime !== "binary/octet-stream") {
+      return "OTROS"
+    }
+
     const extension = extensionDe(nombre)
 
     if (EXTENSIONES.IMAGEN.includes(extension)) return "IMAGEN"
