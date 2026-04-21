@@ -143,8 +143,12 @@ export const enviarSocket = (mensaje) => {
   const ws = socket.value
 
   if (ws?.readyState === WebSocket.OPEN) {
-    ws.send(mensaje)
-    return true
+    try {
+      ws.send(mensaje)
+      return true
+    } catch (error) {
+      console.warn("No se pudo enviar por WebSocket:", error)
+    }
   }
 
   if (typeof mensaje === "string") {
