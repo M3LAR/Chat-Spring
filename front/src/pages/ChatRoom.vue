@@ -490,6 +490,10 @@ onBeforeUnmount(() => {
 
   limpiarArchivos()
 
+  colaSubidas.length = 0
+  subidaActual.value = null
+  subiendo.value = false
+
   window.removeEventListener("ws-open", onSocketOpen)
   window.removeEventListener("ws-message-ready", onMessageReady)
   window.removeEventListener("ws-new-message", onNuevoMensaje)

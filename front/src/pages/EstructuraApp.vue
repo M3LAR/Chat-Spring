@@ -30,11 +30,11 @@ const onErrorSesion = () => {
 }
 
 onMounted(() => {
-  cargarChats()
-  conectarSocket()
-
   window.addEventListener('ws-new-message', onNuevoMensaje)
   window.addEventListener('ws-auth-error', onErrorSesion)
+
+  cargarChats()
+  conectarSocket()
 
   listarIntervalo = setInterval(cargarChats, 10000)
 })
