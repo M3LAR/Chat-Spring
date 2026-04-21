@@ -228,6 +228,21 @@ public class AuthService {
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
     }
 
+    public void cerrarSesion(HttpServletRequest request, HttpServletResponse response) {
+        try {
+            String token = extraerRefreshToken(request);
+
+            refreshTokenRepository.findByToken(token).ifPresent(refreshToken -> {
+                refreshToken.setRevocado(true);
+                refreshTokenRepository.save(refreshToken);
+            });
+        } catch (Exception ignored) {
+            // Aunque la cookie ya no exista, el logout debe limpiar igualmente.
+        }
+
+        limpiarCookies(response);
+    }
+
     public void limpiarCookies(HttpServletResponse response) {
         añadirCookie(response, "accessToken", "", 0, "/");
         añadirCookie(response, "refreshToken", "", 0, "/api/auth/refresh");
