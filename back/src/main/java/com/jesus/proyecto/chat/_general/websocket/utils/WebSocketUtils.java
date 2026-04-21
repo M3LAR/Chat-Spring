@@ -35,6 +35,9 @@ public class WebSocketUtils {
             return tipos.iterator().next();
         }
 
-        return TipoMensaje.MIXTO;
+        // El tipo global se guarda como OTROS por compatibilidad con la
+        // constraint antigua de PostgreSQL. El tipo real de cada archivo
+        // se guarda en ArchivoMensaje.tipo y es el que usa el frontend.
+        return TipoMensaje.OTROS;
     }
 }

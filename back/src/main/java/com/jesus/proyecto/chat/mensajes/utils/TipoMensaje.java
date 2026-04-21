@@ -5,6 +5,5 @@ public enum TipoMensaje {
     IMAGEN,
     VIDEO,
     AUDIO,
-    OTROS,
-    MIXTO
+    OTROS
 }

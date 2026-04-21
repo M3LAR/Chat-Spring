@@ -34,13 +34,14 @@ class WebSocketUtilsTest {
     }
 
     @Test
-    void imagenYVideoJuntosSonUnMensajeMixto() {
+    void imagenYVideoJuntosSeGuardanComoOtros() {
         SessionMessageState state = estadoConArchivos(
                 archivo("foto.png", "image/png"),
                 archivo("clip.mp4", "video/mp4")
         );
 
-        assertEquals(TipoMensaje.MIXTO, webSocketUtils.calcularTipoMensaje(state));
+        // El detalle por archivo vive en ArchivoMensaje.tipo.
+        assertEquals(TipoMensaje.OTROS, webSocketUtils.calcularTipoMensaje(state));
     }
 
     private SessionMessageState estadoConArchivos(ArchivoRequest... archivos) {
