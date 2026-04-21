@@ -78,10 +78,8 @@ public class WebSocketFileService {
     }
 
     private void guardarArchivos(SessionMessageState state) {
-        for (Map.Entry<Integer, byte[]> entry : state.getArchivos().entrySet()) {
-
-            int index = entry.getKey();
-            byte[] data = entry.getValue();
+        for (int index = 0; index < state.getExpectedFiles(); index++) {
+            byte[] data = state.getArchivos().get(index);
             ArchivoRequest meta = state.getRequest().getArchivos().get(index);
 
             String nombreOriginal = meta.getNombre();

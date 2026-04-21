@@ -30,6 +30,14 @@ public abstract class ArchivoUtils {
         if (mime.startsWith("video/")) return TipoMensaje.VIDEO;
         if (mime.startsWith("audio/")) return TipoMensaje.AUDIO;
 
+        // Si el navegador ya nos dice que es un PDF, un ZIP, etc., no
+        // intentamos convertirlo en imagen solo porque la extensión lo parezca.
+        if (!mime.isBlank()
+                && !mime.equals("application/octet-stream")
+                && !mime.equals("binary/octet-stream")) {
+            return TipoMensaje.OTROS;
+        }
+
         String extension = extensionSegura(nombre);
 
         if (EXTENSIONES_IMAGEN.contains(extension)) return TipoMensaje.IMAGEN;

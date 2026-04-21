@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import org.springframework.stereotype.Service;
@@ -92,7 +93,7 @@ public class WebSocketMessageService {
                 return;
             }
 
-            state.setRutasArchivos(new HashMap<>());
+            state.setRutasArchivos(new TreeMap<>());
 
             session.getAttributes().put("messageState", state);
 
