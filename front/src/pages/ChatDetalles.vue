@@ -71,19 +71,28 @@
           :key="id"
           class="usuario"
         >
-          <p class="nombre">
-            {{ usuario.nombre }}
+          <ImagenProtegida
+            class="avatar-miembro"
+            :src="urlAvatarUsuario(id)"
+            :fallback="avatarUsuarioPorDefecto"
+            :alt="usuario.nombre"
+          />
 
-            <span v-if="usuario.rol === 'ADMIN'" class="badge admin">
-              Admin
-            </span>
+          <div class="datos-usuario">
+            <p class="nombre">
+              {{ usuario.nombre }}
 
-            <span v-if="id === chatActual.ownerId && isGrupo" class="badge dueño">
-              Dueño
-            </span>
-          </p>
+              <span v-if="usuario.rol === 'ADMIN'" class="badge admin">
+                Admin
+              </span>
 
-          <span class="nick">@{{ usuario.usuario }}</span>
+              <span v-if="id === chatActual.ownerId && isGrupo" class="badge dueño">
+                Dueño
+              </span>
+            </p>
+
+            <span class="nick">@{{ usuario.usuario }}</span>
+          </div>
         </div>
       </div>
 
@@ -145,12 +154,17 @@ const imagenChat = computed(() => {
 })
 
 const imagenPreview = ref(null)
+const avatarUsuarioPorDefecto = "/icons/menu/usuario2.svg"
 
 const imagenFinal = computed(() => imagenPreview.value || imagenChat.value)
 
 const imgPorDefecto = computed(() =>
   obtenerImgPorDefecto(isGrupo.value)
 )
+
+const urlAvatarUsuario = (id) => {
+  return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${id}`
+}
 
 /* IMAGEN */
 const seleccionarImagen = () => {
@@ -326,9 +340,27 @@ onBeforeUnmount(() => {
 }
 
 .usuario {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 10px;
   border-radius: 8px;
   border: 1px solid #f5f5f5;
+}
+
+.avatar-miembro {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.datos-usuario {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .nick {
