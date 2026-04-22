@@ -1,47 +1,43 @@
 package com.jesus.proyecto.chat._general.websocket.utils;
 
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import org.springframework.stereotype.Component;
 
-import com.jesus.proyecto.chat._general.ai.service.AIService;
-import com.jesus.proyecto.chat.mensajes.dto.CrearMensajeRequest;
+import com.jesus.proyecto.chat.archivoMensaje.dto.ArchivoRequest;
+import com.jesus.proyecto.chat.archivoMensaje.utils.ArchivoUtils;
 import com.jesus.proyecto.chat.mensajes.dto.SessionMessageState;
 import com.jesus.proyecto.chat.mensajes.utils.TipoMensaje;
 
-import lombok.RequiredArgsConstructor;
-
 @Component
-@RequiredArgsConstructor
 public class WebSocketUtils {
-
-    private final AIService aiService;
-
-
-    private List<String> obtenerExtensiones(CrearMensajeRequest req) {
-        if (req.getArchivos() == null) return List.of();
-
-        return req.getArchivos().stream()
-                .map(a -> {
-                    String nombre = a.getNombre();
-                    if (nombre == null) return "";
-                    int i = nombre.lastIndexOf('.');
-                    return (i > 0) ? nombre.substring(i + 1).toLowerCase() : "";
-                })
-                .toList();
-    }
 
     public TipoMensaje calcularTipoMensaje(SessionMessageState state) {
         if (state.getExpectedFiles() == 0) {
             return TipoMensaje.TEXTO;
         }
 
-        List<String> extensiones = obtenerExtensiones(state.getRequest());
+        List<ArchivoRequest> archivos = state.getRequest().getArchivos();
 
-        if (extensiones.isEmpty()) {
+        if (archivos == null || archivos.isEmpty()) {
             return TipoMensaje.OTROS;
         }
 
-        return aiService.detectarTipoMensaje(extensiones);
+        Set<TipoMensaje> tipos = EnumSet.noneOf(TipoMensaje.class);
+
+        for (ArchivoRequest archivo : archivos) {
+            tipos.add(ArchivoUtils.detectarTipo(archivo.getTipo(), archivo.getNombre()));
+        }
+
+        if (tipos.size() == 1) {
+            return tipos.iterator().next();
+        }
+
+        // El tipo global se guarda como OTROS por compatibilidad con la
+        // constraint antigua de PostgreSQL. El tipo real de cada archivo
+        // se guarda en ArchivoMensaje.tipo y es el que usa el frontend.
+        return TipoMensaje.OTROS;
     }
 }

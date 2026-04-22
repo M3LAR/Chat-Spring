@@ -21,52 +21,97 @@ import lombok.AllArgsConstructor;
 public class WebSocketRoomService {
 
     private final Map<UUID, Set<WebSocketSession>> rooms = new ConcurrentHashMap<>();
-    private final Map<UUID, Set<UUID>> sessionChats = new ConcurrentHashMap<>();
+    private final Map<UUID, Set<WebSocketSession>> sesionesPorUsuario = new ConcurrentHashMap<>();
+    private final Map<String, Set<UUID>> sessionChats = new ConcurrentHashMap<>();
 
     private final UsuarioChatService usuarioChatService;
 
-    // -------------------------
-    // CONEXIÓN
-    // -------------------------
     public void handleConnection(WebSocketSession session) {
         try {
             UUID userId = (UUID) session.getAttributes().get("userId");
             if (userId == null) return;
 
-            UUID sessionId = UUID.fromString(session.getId());
+            sesionesPorUsuario
+                    .computeIfAbsent(userId, k -> ConcurrentHashMap.newKeySet())
+                    .add(session);
 
             List<Chat> chats = usuarioChatService.listarChatsPorUsuario(userId);
 
-            Set<UUID> chatIds = new HashSet<>();
-
             for (Chat chat : chats) {
-                UUID chatId = chat.getId();
-
-                rooms.computeIfAbsent(chatId, k -> ConcurrentHashMap.newKeySet())
-                        .add(session);
-
-                chatIds.add(chatId);
+                unirseAlChat(session, chat.getId());
             }
-
-            sessionChats.put(sessionId, chatIds);
 
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
-    // -------------------------
-    // DESCONEXIÓN
-    // -------------------------
+    public void unirseAlChat(WebSocketSession session, UUID chatId) {
+        if (session == null || chatId == null) return;
+
+        rooms.computeIfAbsent(chatId, k -> ConcurrentHashMap.newKeySet())
+                .add(session);
+
+        sessionChats.computeIfAbsent(session.getId(), k -> ConcurrentHashMap.newKeySet())
+                .add(chatId);
+    }
+
+    public void unirseUsuarioAlChat(UUID userId, UUID chatId) {
+        Set<WebSocketSession> sesiones = sesionesPorUsuario.get(userId);
+
+        if (sesiones == null) return;
+
+        for (WebSocketSession session : sesiones) {
+            unirseAlChat(session, chatId);
+        }
+    }
+
+    public void salirUsuarioDelChat(UUID userId, UUID chatId) {
+        Set<WebSocketSession> sesiones = sesionesPorUsuario.get(userId);
+
+        if (sesiones == null) return;
+
+        for (WebSocketSession session : sesiones) {
+            Set<WebSocketSession> sala = rooms.get(chatId);
+
+            if (sala != null) {
+                sala.remove(session);
+
+                if (sala.isEmpty()) {
+                    rooms.remove(chatId);
+                }
+            }
+
+            Set<UUID> chats = sessionChats.get(session.getId());
+
+            if (chats != null) {
+                chats.remove(chatId);
+            }
+        }
+    }
+
     public void handleDisconnection(WebSocketSession session) {
         try {
-            UUID sessionId = UUID.fromString(session.getId());
+            UUID userId = (UUID) session.getAttributes().get("userId");
 
-            Set<UUID> chats = sessionChats.remove(sessionId);
+            if (userId != null) {
+                Set<WebSocketSession> sesiones = sesionesPorUsuario.get(userId);
+
+                if (sesiones != null) {
+                    sesiones.remove(session);
+
+                    if (sesiones.isEmpty()) {
+                        sesionesPorUsuario.remove(userId);
+                    }
+                }
+            }
+
+            Set<UUID> chats = sessionChats.remove(session.getId());
             if (chats == null) return;
 
             for (UUID chatId : chats) {
                 Set<WebSocketSession> sessions = rooms.get(chatId);
+
                 if (sessions != null) {
                     sessions.remove(session);
 
@@ -81,26 +126,23 @@ public class WebSocketRoomService {
         }
     }
 
-    // -------------------------
-    // BROADCAST
-    // -------------------------
     public void broadcast(UUID chatId, String msg) {
         Set<WebSocketSession> sessions = rooms.get(chatId);
         if (sessions == null || sessions.isEmpty()) return;
 
-        // Eliminar sesión del room si el cliente ya no esta abierto (opcional para evitar errores si no se desconectó bien)
-        // Pero mejor es filtrar isOpen() que hace lo mismo
-
-        for (WebSocketSession s : new HashSet<>(sessions)) {
-            if (!s.isOpen()) {
-                sessions.remove(s);
+        for (WebSocketSession session : new HashSet<>(sessions)) {
+            if (!session.isOpen()) {
+                sessions.remove(session);
                 continue;
             }
 
             try {
-                s.sendMessage(new TextMessage(msg));
+                // WebSocketSession no es thread-safe: evitamos envíos concurrentes.
+                synchronized (session) {
+                    session.sendMessage(new TextMessage(msg));
+                }
             } catch (Exception e) {
-                sessions.remove(s);
+                sessions.remove(session);
             }
         }
     }

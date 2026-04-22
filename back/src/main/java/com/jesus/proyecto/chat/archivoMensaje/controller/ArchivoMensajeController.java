@@ -5,7 +5,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
-import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -24,12 +23,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import com.jesus.proyecto.chat._general.ai.service.AIService;
+import com.jesus.proyecto.chat.archivoMensaje.utils.ArchivoUtils;
 import com.jesus.proyecto.chat.archivoMensaje.utils.PathValidations;
 import com.jesus.proyecto.chat.chats.entity.Chat;
 import com.jesus.proyecto.chat.chats.service.ChatService;
 import com.jesus.proyecto.chat.chats.utils.TipoChat;
-import com.jesus.proyecto.chat.mensajes.utils.TipoMensaje;
 import com.jesus.proyecto.chat.relacionUsuarioChat.service.UsuarioChatService;
 import com.jesus.proyecto.chat.usuarios.entity.Usuario;
 import com.jesus.proyecto.chat.usuarios.service.UsuarioService;
@@ -43,7 +41,6 @@ public class ArchivoMensajeController {
 
     private final UsuarioChatService usuarioChatService;
     private final UsuarioService usuarioService;
-    private final AIService aiService;
     private final ChatService chatService;
 
     @GetMapping("/{chatId}/{archivo}")
@@ -59,10 +56,13 @@ public class ArchivoMensajeController {
             return ResponseEntity.status(403).build();
         }
 
-        Path filePath = Paths.get(PathValidations.BASE_UPLOAD, PathValidations.CARPETA_CHATS)
-                .resolve(chatId.toString())
-                .resolve(archivo)
-                .normalize();
+        Path filePath;
+
+        try {
+            filePath = PathValidations.resolverArchivoChat(chatId, archivo);
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.badRequest().build();
+        }
 
         Resource resource = new UrlResource(filePath.toUri());
 
@@ -70,13 +70,15 @@ public class ArchivoMensajeController {
             return ResponseEntity.notFound().build();
         }
 
+        String nombreArchivo = ArchivoUtils.nombreSeguro(archivo, "archivo");
+
         MediaType mediaType = MediaTypeFactory.getMediaType(resource)
                 .orElse(MediaType.APPLICATION_OCTET_STREAM);
 
         return ResponseEntity.ok()
                 .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "inline; filename=\"" + archivo + "\"")
+                        "inline; filename=\"" + nombreArchivo + "\"")
                 .body(resource);
     }
 
@@ -95,18 +97,32 @@ public class ArchivoMensajeController {
         Chat chat = chatService.obtenerChatPorId(chatId);
         boolean esGrupo = chat.getTipo() == TipoChat.GRUPO;
 
-        String archivo = esGrupo ?
-                "0."+chat.getExtensionImagen() :
-                usuario.getId().toString();
+        Path filePath;
 
-        String segundoPath = esGrupo ? PathValidations.CARPETA_CHATS : PathValidations.CARPETA_USRS;
+        if (esGrupo) {
+            String extension = ArchivoUtils.extensionGuardada(chat.getExtensionImagen());
 
-        Path basePath = Paths.get(PathValidations.BASE_UPLOAD, segundoPath);
+            if (extension.isEmpty()) {
+                return ResponseEntity.notFound().build();
+            }
 
-        Path filePath = esGrupo
-                ? basePath.resolve(chatId.toString()).resolve(archivo)
-                : basePath.resolve(archivo);
-        filePath = filePath.normalize();
+            filePath = PathValidations.resolverArchivoChat(chatId, "0." + extension);
+        } else {
+            String idOtroUsuario = chatService.obtenerAvatarConversacion(chatId, usuario.getId());
+
+            if (idOtroUsuario == null) {
+                return ResponseEntity.notFound().build();
+            }
+
+            Usuario otroUsuario = usuarioService.buscarPorId(UUID.fromString(idOtroUsuario));
+
+            if (otroUsuario == null || otroUsuario.getExtensionAvatar() == null) {
+                return ResponseEntity.notFound().build();
+            }
+
+            String extension = ArchivoUtils.extensionGuardada(otroUsuario.getExtensionAvatar());
+            filePath = PathValidations.resolverArchivoUsuario(otroUsuario.getId() + "." + extension);
+        }
 
         Resource resource = new UrlResource(filePath.toUri());
 
@@ -114,13 +130,15 @@ public class ArchivoMensajeController {
             return ResponseEntity.notFound().build();
         }
 
+        String nombreArchivo = ArchivoUtils.nombreSeguro(filePath.getFileName().toString(), "archivo");
+
         MediaType mediaType = MediaTypeFactory.getMediaType(resource)
                 .orElse(MediaType.APPLICATION_OCTET_STREAM);
 
         return ResponseEntity.ok()
                 .contentType(mediaType)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "inline; filename=\"" + archivo + "\"")
+                        "inline; filename=\"" + nombreArchivo + "\"")
                 .body(resource);
     }
 
@@ -155,14 +173,9 @@ public class ArchivoMensajeController {
             return ResponseEntity.badRequest().body("Tipo de archivo incorrecto");
         }
 
-        String extension = originalName.substring(originalName.lastIndexOf(".") + 1);
+        String extension = ArchivoUtils.extensionSegura(originalName);
 
-        // -----------------------------
-        // 2. IA decide si es imagen
-        // -----------------------------
-        TipoMensaje tipo = aiService.detectarTipoMensaje(List.of(extension));
-
-        if (tipo != TipoMensaje.IMAGEN) {
+        if (extension.isEmpty() || !ArchivoUtils.esImagen(file.getContentType(), originalName)) {
             return ResponseEntity.badRequest().body("Solo se permiten imágenes");
         }
 
@@ -211,11 +224,9 @@ public class ArchivoMensajeController {
             return ResponseEntity.badRequest().body("Tipo de archivo incorrecto");
         }
 
-        String extension = originalName.substring(originalName.lastIndexOf(".") + 1);
+        String extension = ArchivoUtils.extensionSegura(originalName);
 
-        TipoMensaje tipo = aiService.detectarTipoMensaje(List.of(extension));
-
-        if (tipo != TipoMensaje.IMAGEN) {
+        if (extension.isEmpty() || !ArchivoUtils.esImagen(file.getContentType(), originalName)) {
             return ResponseEntity.badRequest().body("Solo se permiten imágenes");
         }
 
@@ -259,11 +270,15 @@ public class ArchivoMensajeController {
             return ResponseEntity.notFound().build();
         }
 
-        String archivo = usrId.toString() + "." + usuario.getExtensionAvatar();
+        String extension = ArchivoUtils.extensionGuardada(usuario.getExtensionAvatar());
 
-        Path filePath = Paths.get(PathValidations.BASE_UPLOAD, PathValidations.CARPETA_USRS)
-                .resolve(archivo)
-                .normalize();
+        if (extension.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+
+        String archivo = usrId.toString() + "." + extension;
+
+        Path filePath = PathValidations.resolverArchivoUsuario(archivo);
 
         Resource resource = new UrlResource(filePath.toUri());
 

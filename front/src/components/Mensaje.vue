@@ -35,45 +35,30 @@
         </button>
       </div>
 
-      <!-- IMAGEN -->
-      <div v-if="mensaje.tipo === 'IMAGEN' && mensaje.urls">
-        <img v-for="(url, i) in mensaje.urls" :key="i" :src="getUrl(url)" class="media" />
+      <!-- ARCHIVOS: cada uno se muestra según su propio tipo -->
+      <div v-if="archivos.length" class="archivos-mensaje">
+        <ArchivoMensaje
+          v-for="(archivo, i) in archivos"
+          :key="i"
+          :archivo="archivo"
+          :chat-id="mensaje.chatId"
+        />
       </div>
 
-      <!-- VIDEO -->
-      <div v-if="mensaje.tipo === 'VIDEO' && mensaje.urls">
-        <video v-for="(url, i) in mensaje.urls" :key="i" controls class="media">
-          <source :src="getUrl(url)" />
-        </video>
-      </div>
-
-      <!-- AUDIO -->
-      <div v-if="mensaje.tipo === 'AUDIO' && mensaje.urls">
-        <audio v-for="(url, i) in mensaje.urls" :key="i" controls>
-          <source :src="getUrl(url)" />
-        </audio>
-
+      <div v-if="hayAudio" class="audio-acciones">
         <button
-          v-for="(url, i) in mensaje.urls"
+          v-for="(archivo, i) in archivos"
+          v-show="esAudio(archivo)"
           :key="'t-' + i"
           @click="transcribirAudio(i)"
         >
-          Transcribir
+          Transcribir audio
         </button>
 
-        <!-- TRANSCRIPCIÓN -->
         <fieldset v-if="mensaje.transcripcion" class="resumen">
           <legend>Transcripción:</legend>
           <p>{{ mensaje.transcripcion }}</p>
         </fieldset>
-      </div>
-
-      <!-- OTROS -->
-      <div v-if="mensaje.tipo === 'OTROS' && mensaje.urls">
-        <div v-for="(url, i) in mensaje.urls" :key="i" class="file">
-          <span>{{ url }}</span>
-          <button @click="descargar(url)">Descargar</button>
-        </div>
       </div>
     </div>
 
@@ -85,7 +70,9 @@
 </template>
 
 <script setup>
+import ArchivoMensaje from '@/components/ArchivoMensaje.vue'
 import { apiFetch, obtenerMsgEspecifico } from '@/utils/api.js'
+import { ArchivoUtils } from '@/utils/archivo.js'
 import { listaMensajesChatActual, mapaUsuariosChatActual } from '@/utils/chat.js'
 import { computed, ref, watch } from 'vue'
 
@@ -94,6 +81,29 @@ const props = defineProps({
 })
 const emit = defineEmits(['responder', 'ir-mensaje'])
 
+
+const archivos = computed(() => {
+  if (props.mensaje.archivos?.length) {
+    return props.mensaje.archivos
+  }
+
+  // Compatibilidad con mensajes antiguos que solo guardaban urls.
+  if (props.mensaje.urls?.length) {
+    return props.mensaje.urls.map((url) => ({
+      url,
+      nombre: url.split('/').pop(),
+      tipo: null,
+    }))
+  }
+
+  return []
+})
+
+const esAudio = (archivo) => {
+  return ArchivoUtils.detectarTipo(archivo.tipo, archivo.url) === "AUDIO"
+}
+
+const hayAudio = computed(() => archivos.value.some(esAudio))
 
 const mensajeRespuesta = ref(null)
 
@@ -163,41 +173,8 @@ async function responderIA() {
   }
 }
 
-function getUrl(url) {
-  return `${import.meta.env.VITE_ARCHIVOS_URL}/${props.mensaje.chatId}/${url}`
-}
-
 function formatDate(date) {
   return new Date(date).toLocaleString()
-}
-
-async function descargar(url) {
-  try {
-    const finalUrl = `${import.meta.env.VITE_ARCHIVOS_URL}/${props.mensaje.chatId}/${url}`
-
-    const response = await fetch(finalUrl, {
-      method: 'GET',
-      credentials: 'include'
-    })
-
-    if (!response.ok) throw new Error('Error en descarga')
-
-    const blob = await response.blob()
-
-    const blobUrl = window.URL.createObjectURL(blob)
-
-    const a = document.createElement('a')
-    a.href = blobUrl
-    a.download = url.split('/').pop()
-    document.body.appendChild(a)
-    a.click()
-    a.remove()
-
-    window.URL.revokeObjectURL(blobUrl)
-
-  } catch (e) {
-    console.error('Error descargando:', e)
-  }
 }
 
 async function transcribirAudio(indice) {
@@ -262,16 +239,14 @@ watch(
   margin-top: 5px;
 }
 
-.media {
-  max-width: 200px;
-  display: block;
-  margin-top: 5px;
+.archivos-mensaje {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 
-.file {
-  display: flex;
-  justify-content: space-between;
-  margin-top: 5px;
+.audio-acciones {
+  margin-top: 6px;
 }
 
 button {

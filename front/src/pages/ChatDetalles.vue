@@ -1,9 +1,10 @@
 <template>
   <div class="chat-details" v-if="chatActual">
     <div class="header">
-      <img
-        :src="imagenChat"
-        @error="e => e.target.src = imgPorDefecto"
+      <ImagenProtegida
+        :src="imagenFinal"
+        :fallback="imgPorDefecto"
+        :alt="chatActual?.nombre || 'Chat'"
         class="avatar"
         @click="seleccionarImagen"
       />
@@ -70,19 +71,28 @@
           :key="id"
           class="usuario"
         >
-          <p class="nombre">
-            {{ usuario.nombre }}
+          <ImagenProtegida
+            class="avatar-miembro"
+            :src="urlAvatarUsuario(id)"
+            :fallback="avatarUsuarioPorDefecto"
+            :alt="usuario.nombre"
+          />
 
-            <span v-if="usuario.rol === 'ADMIN'" class="badge admin">
-              Admin
-            </span>
+          <div class="datos-usuario">
+            <p class="nombre">
+              {{ usuario.nombre }}
 
-            <span v-if="id === chatActual.ownerId && isGrupo" class="badge dueño">
-              Dueño
-            </span>
-          </p>
+              <span v-if="usuario.rol === 'ADMIN'" class="badge admin">
+                Admin
+              </span>
 
-          <span class="nick">@{{ usuario.usuario }}</span>
+              <span v-if="id === chatActual.ownerId && isGrupo" class="badge dueño">
+                Dueño
+              </span>
+            </p>
+
+            <span class="nick">@{{ usuario.usuario }}</span>
+          </div>
         </div>
       </div>
 
@@ -109,6 +119,7 @@
 
 <script setup>
 import BusquedaUsuarios from "@/components/BusquedaUsuarios.vue"
+import ImagenProtegida from "@/components/ImagenProtegida.vue"
 import Inputs from "@/components/Inputs.vue"
 import router from "@/router"
 import { apiFetch, apiFetchArchivos, cargarChats, obtenerImgPorDefecto } from "@/utils/api.js"
@@ -130,17 +141,30 @@ const usuarios = computed(() => {
 
 const isGrupo = computed(() => chatActual.value?.tipo === "GRUPO")
 
+const imagenVersion = ref(0)
+
 const imagenChat = computed(() => {
   const ext = chatActual.value?.extensionImagen || "jpg"
+  const version = imagenVersion.value
+
   if (chatActual.value?.tipo === "CONVERSACION") {
-    return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${chatActual.value.avatarConversacion}`
+    return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${chatActual.value.avatarConversacion}?v=${version}`
   }
-  return `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}/0.${ext}`
+  return `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}/0.${ext}?v=${version}`
 })
+
+const imagenPreview = ref(null)
+const avatarUsuarioPorDefecto = "/icons/menu/usuario2.svg"
+
+const imagenFinal = computed(() => imagenPreview.value || imagenChat.value)
 
 const imgPorDefecto = computed(() =>
   obtenerImgPorDefecto(isGrupo.value)
 )
+
+const urlAvatarUsuario = (id) => {
+  return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${id}`
+}
 
 /* IMAGEN */
 const seleccionarImagen = () => {
@@ -157,7 +181,7 @@ const cambiarImagen = async (e) => {
 
   const reader = new FileReader()
   reader.onload = (ev) => {
-    imagenChat.value = ev.target.result
+    imagenPreview.value = ev.target.result
   }
   reader.readAsDataURL(file)
 
@@ -165,10 +189,13 @@ const cambiarImagen = async (e) => {
 
   if (!res.ok) {
     console.error("Error subiendo imagen", res.data)
+    imagenPreview.value = null
     return
   }
 
-  imagenChat.value = `${import.meta.env.VITE_ARCHIVOS_URL}/${route.params.chatId}`
+  imagenPreview.value = null
+  imagenVersion.value += 1
+  await cargarChats()
 }
 
 const agregarUsuario = async () => {
@@ -313,9 +340,27 @@ onBeforeUnmount(() => {
 }
 
 .usuario {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   padding: 10px;
   border-radius: 8px;
   border: 1px solid #f5f5f5;
+}
+
+.avatar-miembro {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.datos-usuario {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
 }
 
 .nick {

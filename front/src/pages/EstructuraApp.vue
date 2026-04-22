@@ -7,8 +7,12 @@
 import BarraLateral from '@/layouts/BarraLateral.vue';
 import Contenido from '@/layouts/Contenido.vue';
 import { cargarChats } from '@/utils/api.js';
-import { conectarSocket } from '@/utils/ws.js';
-import { onBeforeMount, onBeforeUnmount, ref } from 'vue';
+import { actualizarChatUltimoMensaje } from '@/utils/chat.js';
+import { cerrarSocket, conectarSocket } from '@/utils/ws.js';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+
+const router = useRouter()
 
 const pagsBarraLateral = ref([
   "app", "config"
@@ -16,7 +20,19 @@ const pagsBarraLateral = ref([
 
 let listarIntervalo
 
-onBeforeMount(() => {
+const onNuevoMensaje = (evento) => {
+  actualizarChatUltimoMensaje(evento.detail)
+}
+
+const onErrorSesion = () => {
+  cerrarSocket()
+  router.push({ name: 'login' })
+}
+
+onMounted(() => {
+  window.addEventListener('ws-new-message', onNuevoMensaje)
+  window.addEventListener('ws-auth-error', onErrorSesion)
+
   cargarChats()
   conectarSocket()
 
@@ -24,7 +40,10 @@ onBeforeMount(() => {
 })
 
 onBeforeUnmount(() => {
-  clearInterval (listarIntervalo)
+  clearInterval(listarIntervalo)
+  window.removeEventListener('ws-new-message', onNuevoMensaje)
+  window.removeEventListener('ws-auth-error', onErrorSesion)
+  cerrarSocket()
 })
 </script>
 

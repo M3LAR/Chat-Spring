@@ -4,10 +4,10 @@
     class="chatCard"
     :class="chat.tipo === 'GRUPO' ? 'grupo' : 'conversacion'"
   >
-    <img
+    <ImagenProtegida
       :src="imagenChat"
-      @error="imgError = true"
-      alt=""
+      :fallback="imgPorDefecto"
+      :alt="chat.nombre"
     />
 
     <div>
@@ -19,11 +19,10 @@
 </template>
 
 <script setup>
+import ImagenProtegida from '@/components/ImagenProtegida.vue';
 import { obtenerImgPorDefecto } from '@/utils/api.js';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
-
-const imgError = ref(false)
 
 const props = defineProps({
   chat: { type: Object, required: true }
@@ -43,8 +42,6 @@ const mensajeFormateado = computed(() => {
 })
 
 const imagenChat = computed(() => {
-  if (imgError.value) return imgPorDefecto
-
   if (props.chat.tipo === "CONVERSACION") {
     return `${import.meta.env.VITE_ARCHIVOS_URL}/usuario/${props.chat.avatarConversacion}`
   }

@@ -102,6 +102,10 @@ public class ChatService {
             .orElseThrow(() -> new ChatNoEncontradoException());
     }
 
+    public String obtenerAvatarConversacion(UUID chatId, UUID usuarioId) {
+        return obtenerChatPorId(chatId).getAvatarConversacion(usuarioId);
+    }
+
     public ChatResponse actualizar(ChatUpdateRequest chatUpdateRequest) {
         Chat chat = chatRepository.findById(chatUpdateRequest.getId())
                 .orElseThrow(() -> new ChatNoEncontradoException());

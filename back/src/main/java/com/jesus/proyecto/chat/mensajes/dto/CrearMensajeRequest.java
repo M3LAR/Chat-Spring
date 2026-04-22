@@ -12,6 +12,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 @Getter
+@Setter
 public class CrearMensajeRequest {
 
     @NotNull(message = "El chat es obligatorio")
@@ -31,4 +32,7 @@ public class CrearMensajeRequest {
     private UUID mensajeRespuestaId;
 
     private List<ArchivoRequest> archivos;
+
+    // Identificador generado por el cliente para correlacionar la subida
+    private String clientId;
 }

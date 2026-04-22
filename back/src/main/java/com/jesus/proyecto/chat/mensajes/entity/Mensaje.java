@@ -21,6 +21,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -79,6 +80,7 @@ public class Mensaje {
     private Boolean eliminado = false;
 
     @OneToMany(mappedBy = "mensaje", fetch = FetchType.LAZY)
+    @OrderBy("id.indice ASC")
     private List<ArchivoMensaje> archivos;
 
 }
