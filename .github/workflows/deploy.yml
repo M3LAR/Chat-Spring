@@ -1,0 +1,178 @@
+name: Deploy Chat-Spring
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: deploy-chat-spring
+  cancel-in-progress: false
+
+env:
+  BACK_IMAGE: m3lar/chat-back
+  FRONT_IMAGE: m3lar/chat-front
+  CHAT_APP_URL: https://chat-app.m3lar.com
+  CHAT_API_URL: https://chat-api.m3lar.com
+
+jobs:
+  build:
+    name: Build imágenes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_DATABASE: chat
+          MARIADB_USER: chat
+          MARIADB_PASSWORD: chat
+          MARIADB_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    env:
+      DB_URL: jdbc:mariadb://127.0.0.1:3306/chat
+      DB_USER_NAME: chat
+      DB_PASSWORD: chat
+      SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
+      JWT_SECRET_KEY: ci-only-secret-key-with-more-than-32-bytes-for-tests
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Hacer ejecutable mvnw
+        run: chmod +x back/mvnw
+
+      - name: Tests backend
+        working-directory: back
+        run: ./mvnw -B -ntp verify
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: front/package-lock.json
+
+      - name: Instalar dependencias frontend
+        working-directory: front
+        run: npm ci
+
+      - name: Build frontend
+        working-directory: front
+        env:
+          VITE_API_URL: ${{ env.CHAT_API_URL }}/api
+          VITE_ARCHIVOS_URL: ${{ env.CHAT_API_URL }}/archivos
+          VITE_WS_URL: wss://chat-api.m3lar.com/ws
+          VITE_NOMBRE_APP: "Chat 🐱"
+        run: npm run build
+
+      - name: Construir imagen backend
+        run: |
+          docker build \
+            --pull \
+            --build-arg VERSION="${GITHUB_SHA}" \
+            --build-arg REVISION="${GITHUB_SHA}" \
+            -t "${BACK_IMAGE}:${GITHUB_SHA}" \
+            back
+
+      - name: Construir imagen frontend
+        run: |
+          docker build \
+            --pull \
+            --build-arg VITE_API_URL="${CHAT_API_URL}/api" \
+            --build-arg VITE_ARCHIVOS_URL="${CHAT_API_URL}/archivos" \
+            --build-arg VITE_WS_URL="wss://chat-api.m3lar.com/ws" \
+            --build-arg VITE_NOMBRE_APP="Chat 🐱" \
+            -t "${FRONT_IMAGE}:${GITHUB_SHA}" \
+            front
+
+      - name: Preparar artifact
+        run: |
+          set -euo pipefail
+          mkdir -p deploy-artifact
+          docker save "${BACK_IMAGE}:${GITHUB_SHA}" "${FRONT_IMAGE}:${GITHUB_SHA}" \
+            -o deploy-artifact/images.tar
+          printf '%s\n' "${BACK_IMAGE}:${GITHUB_SHA}" > deploy-artifact/back.tag
+          printf '%s\n' "${FRONT_IMAGE}:${GITHUB_SHA}" > deploy-artifact/front.tag
+          test -s deploy-artifact/images.tar
+          test -s deploy-artifact/back.tag
+          test -s deploy-artifact/front.tag
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: chat-spring-deploy
+          path: deploy-artifact/
+          retention-days: 3
+          compression-level: 1
+          if-no-files-found: error
+
+  deploy:
+    name: Desplegar en homelab
+    needs: build
+    runs-on: [self-hosted, homelab]
+    timeout-minutes: 20
+    steps:
+      - name: Descargar artifact por API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ARTIFACT_ID="$(curl -fsSL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100" \
+            | python3 -c 'import json,sys; d=json.load(sys.stdin); print(next(a["id"] for a in d["artifacts"] if a["name"] == "chat-spring-deploy"))')"
+          curl -fsSL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/${ARTIFACT_ID}/zip" \
+            -o artifact.zip
+          rm -rf artifact
+          mkdir -p artifact
+          python3 -m zipfile -e artifact.zip artifact
+          test -s artifact/images.tar
+          test -s artifact/back.tag
+          test -s artifact/front.tag
+
+      - name: Staging y despliegue
+        run: |
+          set -euo pipefail
+          STAGE=/var/lib/deploy/incoming/chat-spring
+          test -f "$STAGE/.deploy.lock"
+          exec 9<>"$STAGE/.deploy.lock"
+          flock 9
+          cp artifact/images.tar "$STAGE/images.tar"
+          cp artifact/back.tag "$STAGE/back.tag"
+          cp artifact/front.tag "$STAGE/front.tag"
+          chmod 600 "$STAGE/images.tar" "$STAGE/back.tag" "$STAGE/front.tag"
+          flock -u 9
+          systemctl start deploy@chat-spring.service
+
+      - name: Comprobar sitios
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 30); do
+            APP_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${CHAT_APP_URL}/" || true)"
+            API_CODE="$(curl -s -o /dev/null -w '%{http_code}' "${CHAT_API_URL}/" || true)"
+            if [ "$APP_CODE" = "200" ] && { [ "$API_CODE" = "200" ] || [ "$API_CODE" = "401" ]; }; then
+              break
+            fi
+            sleep 2
+          done
+          test "$APP_CODE" = "200"
+          test "$API_CODE" = "200" -o "$API_CODE" = "401"
+          echo "chat-app: ${APP_CODE} | chat-api: ${API_CODE}"
