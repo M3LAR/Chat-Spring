@@ -2,7 +2,7 @@ spring:
   application:
     name: chat
 
-  # En local se usa MariaDB; en despliegue DB_URL apunta a PostgreSQL.
+  # En local y homelab se usa MariaDB; DB_URL permite otros motores soportados.
   datasource:
     url: ${DB_URL:jdbc:mariadb://localhost:3306/chat}
     username: ${DB_USER_NAME:usuario}
@@ -40,9 +40,14 @@ logging:
 
 cookie:
   # En local (http) debe quedarse en false/Lax.
-  # En producción con front y back en dominios distintos: true/None.
+  # En producción (HTTPS y mismo dominio registrable): true/Lax.
+  # Si front y API estuvieran en dominios distintos: true/None.
   secure: ${COOKIE_SECURE:false}
   same-site: ${COOKIE_SAME_SITE:Lax}
+
+cors:
+  # Lista separada por comas. En producción: https://chat-app.m3lar.com
+  allowed-origins: ${CORS_ALLOWED_ORIGINS:*}
 
 jwt:
   secret:
