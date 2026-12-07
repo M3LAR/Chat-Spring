@@ -1,0 +1,11 @@
+.git
+.gitignore
+.github
+.vscode
+target/
+logs/
+uploads/
+.env
+.env.*
+!.env.example
+Dockerfile
