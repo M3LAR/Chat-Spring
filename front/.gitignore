@@ -1,5 +1,4 @@
 **/node_modules
-**/package-lock.json
 
 # *.env # Descomentado en desarroyo para guardar esquema (datos seguros)
 
