@@ -1,5 +1,4 @@
 import { createRouter, createWebHistory } from "vue-router";
-import Inicio from "@/pages/Inicio.vue";
 import AuthLayout from "@/layouts/AuthLayout.vue";
 import Login from "@/pages/Login.vue";
 import Registro from "@/pages/Registro.vue";
@@ -17,7 +16,7 @@ import Logout from "@/pages/Logout.vue";
 const router = createRouter({
   history: createWebHistory( import.meta.env.BASE_URL ),
   routes: [
-    { name: "inicio", path: "/", component: Inicio },
+    { name: "inicio", path: "/", redirect: { name: "login" } },
     { // Login
       path: "/app/login", component: AuthLayout,
       children: [{ name: "login", path: "", component: Login }],
